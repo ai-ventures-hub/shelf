@@ -73,7 +73,11 @@ try {
     suggestion: { ...suggestion, name: 'Nope', projectPath: other },
     envKeys: [],
   })
-  drafts.delete(rejected.id)
+  const revised = drafts.stage({ projectPath: other, suggestion: { ...suggestion, name: 'Updated' }, envKeys: [] })
+  assert.notEqual(revised.updatedAt, rejected.updatedAt)
+  assert.throws(() => drafts.delete(rejected.id, rejected.updatedAt), /changed after it was shown/)
+  assert.equal(drafts.get(rejected.id).name, 'Updated')
+  drafts.delete(revised.id, revised.updatedAt)
   assert.equal(drafts.list().length, 0)
   assert.equal(store.list().length, 1)
   console.log('OK: tool drafts stage, accept, and reject')

@@ -1,169 +1,137 @@
-/**
- * Design profiles list: card per profile (palette strip, fonts, counts) plus
- * a dashed create card. Creation seeds STARTER_TOKENS so the editor never
- * opens empty.
- */
+import { Bot, Folder, Moon, Palette, Plus, Star, Sun } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import {
-  NewProfileWizard,
-  type NewProfileInput,
-} from '../components/design/NewProfileWizard'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { LibrarySearch } from '../components/LibrarySearch'
+import { NewProfileWizard, type NewProfileInput } from '../components/design/NewProfileWizard'
 import { useDesignProfiles } from '../hooks/useDesignProfiles'
 import { useLibrary } from '../hooks/useLibrary'
-import { colorLeaves, leavesOf } from '../lib/designTokens'
+import { resolveModeTokens } from '../lib/designTokens'
 import type { DesignProfile } from '../types'
 
-/** Accent colors first — a strip of six grays sells no brand. */
-const SWATCH_PRIORITY = ['brand', 'primary', 'accent', 'danger', 'success', 'warning']
-
-function orderSwatches(leaves: ReturnType<typeof colorLeaves>) {
-  const rank = (path: string): number => {
-    const name = path.replace(/^color\./, '')
-    const hit = SWATCH_PRIORITY.findIndex((p) => name === p || name.startsWith(`${p}-`))
-    return hit === -1 ? SWATCH_PRIORITY.length : hit
-  }
-  return leaves.slice().sort((a, b) => rank(a.path) - rank(b.path))
+const SWATCH_PRIORITY = ['brand', 'primary', 'accent', 'success', 'warning', 'danger', 'ink', 'muted', 'surface']
+function rank(path: string) {
+  const name = path.slice('color.'.length)
+  const index = SWATCH_PRIORITY.findIndex((token) => name === token || name.startsWith(`${token}-`))
+  return index === -1 ? SWATCH_PRIORITY.length : index
 }
 
-function DesignProfileCard({
-  profile,
-  boundCollections,
-  onOpen,
-}: {
+type Mode = 'light' | 'dark'
+
+function editorPath(id: string, mode: Mode) {
+  return `/design/${encodeURIComponent(id)}?preview=${mode}`
+}
+
+function DesignProfileCard({ profile, collections, mode }: {
   profile: DesignProfile
-  /** Names of collections bound to this profile — where the brand applies. */
-  boundCollections: string[]
-  onOpen: () => void
+  collections: string[]
+  mode: Mode
 }) {
-  const swatches = orderSwatches(colorLeaves(profile.tokens)).slice(0, 6)
-  const families = leavesOf(profile.tokens, 'typography.font-family')
-    .map((leaf) => String(leaf.value).split(',')[0].trim().replace(/^['"]|['"]$/g, ''))
-    .filter(Boolean)
-  const colorCount = colorLeaves(profile.tokens).length
+  const tokens = resolveModeTokens(profile.tokens, profile.modes[mode])
+  const colors = [...tokens].filter(([path]) => path.startsWith('color.'))
+    .sort(([a], [b]) => rank(a) - rank(b))
+  const family = tokens.get('typography.font-family.display') || tokens.get('typography.font-family.app')
+  const face = family ? String(family).split(',')[0].replace(/['"]/g, '').trim() : ''
+  const accent = String(colors[0]?.[1] || 'var(--brand)')
+  const surface = String(tokens.get('color.background') || tokens.get('color.surface') || 'var(--input)')
+  const ink = String(tokens.get('color.ink') || tokens.get('color.text') || 'var(--ink)')
 
   return (
-    <button type="button" className="design-card" onClick={onOpen}>
-      <div className="design-card-head">
-        <strong className="design-card-name">{profile.name}</strong>
-        {profile.isDefault ? <span className="tag-chip">Default</span> : null}
-        {profile.origin === 'agent' ? (
-          <span className="tag-chip" title={profile.sourceNote || 'Created by an agent over MCP'}>
-            From agent
-          </span>
-        ) : null}
+    <Link className="design-card panel" to={editorPath(profile.id, mode)}>
+      <div className="design-specimen" aria-hidden style={{ backgroundColor: surface, color: ink }}>
+        <span style={{ fontFamily: family ? String(family) : undefined }}>Aa</span>
+        <svg viewBox="0 0 160 144" focusable="false" style={{ color: accent }}>
+          <circle cx="112" cy="44" r="80" fill="currentColor" opacity=".22" />
+          <circle cx="112" cy="96" r="80" fill="currentColor" opacity=".48" />
+          <circle cx="112" cy="148" r="80" fill="currentColor" />
+        </svg>
       </div>
-      <div className="design-card-palette">
-        {swatches.map((leaf) => (
-          <span
-            key={leaf.path}
-            className="design-swatch"
-            title={leaf.path.replace(/^color\./, '')}
-            style={{ background: String(leaf.value) }}
-          />
+      <div className="design-card-palette" aria-hidden>
+        {colors.slice(0, 7).map(([path, value]) => (
+          <span key={path} title={`${path.slice(6)} · ${value}`} style={{ backgroundColor: String(value) }} />
         ))}
-        {swatches.length === 0 ? <span className="design-card-meta">No colors yet</span> : null}
       </div>
-      {families.length > 0 ? (
-        <p className="design-card-fonts">{families.join(' · ')}</p>
-      ) : null}
-      <p className="design-card-meta">
-        {colorCount} color{colorCount === 1 ? '' : 's'} · {profile.assets.length} asset
-        {profile.assets.length === 1 ? '' : 's'}
-      </p>
-      {boundCollections.length > 0 ? (
-        <p
-          className="design-card-meta"
-          title="Agents building for tools in these collections resolve this profile"
-        >
-          Used by {boundCollections.join(' · ')}
-        </p>
-      ) : null}
-    </button>
+      <div className="design-card-info">
+        <div className="design-card-head">
+          <h2>{profile.name}</h2>
+          {profile.isDefault && <span className="profile-default"><Star size={12} fill="currentColor" aria-hidden /> Default</span>}
+        </div>
+        <p>{face && <>{face} · </>}{colors.length} {colors.length === 1 ? 'color' : 'colors'} · {profile.assets.length} {profile.assets.length === 1 ? 'asset' : 'assets'}</p>
+        {profile.origin === 'agent' && <p title={profile.sourceNote}><Bot size={15} aria-hidden /> From agent</p>}
+        {!!collections.length && <p><Folder size={14} aria-hidden /> {collections.join(' · ')}</p>}
+      </div>
+    </Link>
   )
 }
 
 export function DesignListPage() {
   const navigate = useNavigate()
-  const { profiles, loading, error, saveProfile } = useDesignProfiles()
+  const { profiles, loading, error, refresh, saveProfile } = useDesignProfiles()
   const { collections } = useLibrary()
   const [promptOpen, setPromptOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [params, setParams] = useSearchParams()
+  const mode: Mode = params.get('preview') === 'dark' ? 'dark' : 'light'
+  function setMode(next: Mode) {
+    setParams(next === 'dark' ? { preview: next } : {}, { replace: true })
+  }
+
+  const term = query.trim().toLowerCase()
+  const shown = profiles.map((profile) => ({
+    profile,
+    collections: collections.filter((c) => c.designProfileId === profile.id).map((c) => c.name),
+  })).filter(({ profile, collections }) =>
+    [profile.name, ...collections].some((name) => name.toLowerCase().includes(term)),
+  ).sort((a, b) => Number(b.profile.isDefault) - Number(a.profile.isDefault))
 
   async function createProfile(input: NewProfileInput) {
-    // Thrown errors surface inside the wizard, which stays open for a retry.
     const saved = await saveProfile(input)
     setPromptOpen(false)
-    navigate(`/design/${saved.id}`)
+    navigate(editorPath(saved.id, mode))
   }
 
   return (
-    <>
-      <header className="page-header">
+    <div className="profile-library">
+      <header className="page-header page-header-compact">
         <div className="page-header-copy">
-          <p className="eyebrow">Design</p>
           <h1 className="page-title">Design profiles</h1>
-          <p className="page-lede">
-            Colors, typography, and instructions your agents can reuse.
-          </p>
+          <p className="page-meta">Colors, type and brand guidelines your agents can reuse.</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setPromptOpen(true)}>
-          New profile
+        <button className="btn btn-primary" onClick={() => setPromptOpen(true)} disabled={loading || !!error}>
+          <Plus size={16} aria-hidden /> New profile
         </button>
       </header>
-
-      {error ? (
-        <div className="warning-card" role="alert">
-          {error}
-        </div>
-      ) : null}
-
-      {!loading && profiles.length === 0 ? (
-        <div className="empty-state">
-          <div>
-            <h2>No design profiles yet</h2>
-            <p>
-              A profile holds your brand colors, typography, voice, and logo assets. Ask any
-              connected agent to “build it with my branding” and it pulls the default profile
-              automatically.
-            </p>
-            <div className="empty-state-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setPromptOpen(true)}
-              >
-                Create your first profile
-              </button>
+      {error && <div className="warning-card" role="alert">{error} <button className="btn btn-sm" onClick={() => void refresh()}>Retry</button></div>}
+      {loading ? <p role="status">Loading design profiles…</p> : profiles.length ? (
+        <>
+          <div className="toolbar">
+            <LibrarySearch label="Search profiles or collections" value={query} onChange={setQuery} />
+            <span className="field-hint" role="status">{shown.length} {shown.length === 1 ? 'profile' : 'profiles'}</span>
+            <div className="design-mode-toggle" role="group" aria-label="Profile previews">
+              <button aria-pressed={mode === 'light'} onClick={() => setMode('light')}><Sun size={14} aria-hidden /> Light</button>
+              <button aria-pressed={mode === 'dark'} onClick={() => setMode('dark')}><Moon size={14} aria-hidden /> Dark</button>
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="design-grid">
-          {profiles.map((profile) => (
-            <DesignProfileCard
-              key={profile.id}
-              profile={profile}
-              boundCollections={collections
-                .filter((collection) => collection.designProfileId === profile.id)
-                .map((collection) => collection.name)}
-              onOpen={() => navigate(`/design/${profile.id}`)}
-            />
-          ))}
-          <button
-            type="button"
-            className="design-card design-card-new"
-            onClick={() => setPromptOpen(true)}
-          >
-            + New profile
-          </button>
+          {shown.length ? (
+            <div className="design-grid">
+              {shown.map((item) => <DesignProfileCard key={item.profile.id} {...item} mode={mode} />)}
+            </div>
+          ) : (
+            <div className="empty-state">
+              <div><h2>No matching profiles</h2><button className="btn btn-quiet" onClick={() => setQuery('')}>Clear search</button></div>
+            </div>
+          )}
+        </>
+      ) : !error && (
+        <div className="empty-state">
+          <div>
+            <Palette size={34} aria-hidden />
+            <h2>Create your first design profile</h2>
+            <p>Start with a palette or import styles from a project. Agents use your default profile unless a collection has its own.</p>
+            <button className="btn btn-primary" onClick={() => setPromptOpen(true)}>Create profile</button>
+          </div>
         </div>
       )}
-
-      <NewProfileWizard
-        open={promptOpen}
-        onCancel={() => setPromptOpen(false)}
-        onCreate={createProfile}
-      />
-    </>
+      <NewProfileWizard open={promptOpen} onCancel={() => setPromptOpen(false)} onCreate={createProfile} />
+    </div>
   )
 }

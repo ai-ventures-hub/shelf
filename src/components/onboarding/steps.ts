@@ -9,8 +9,6 @@ export interface ChoiceStep {
   id: string
   kind: 'single' | 'multi'
   answerKey: ChoiceAnswerKey
-  /** Short human header shown above the step counter ("About you"). */
-  label: string
   title: string
   options: string[]
   /** Multi-select option that clears (and is cleared by) the others. */
@@ -22,7 +20,6 @@ export const CHOICE_STEPS: ChoiceStep[] = [
     id: 'first-shelve',
     kind: 'single',
     answerKey: 'firstShelve',
-    label: 'Your workflow',
     title: 'How do you plan to use Shelf?',
     options: [
       'A dev server or web app',
@@ -36,7 +33,6 @@ export const CHOICE_STEPS: ChoiceStep[] = [
     id: 'persona',
     kind: 'single',
     answerKey: 'persona',
-    label: 'About you',
     title: 'Which best describes you?',
     options: [
       'AI-powered builder',
@@ -50,7 +46,6 @@ export const CHOICE_STEPS: ChoiceStep[] = [
     id: 'agents',
     kind: 'multi',
     answerKey: 'agents',
-    label: 'Your agents',
     title: 'Which AI agents do you use?',
     options: [
       'Claude Desktop',
@@ -66,7 +61,6 @@ export const CHOICE_STEPS: ChoiceStep[] = [
     id: 'heard-from',
     kind: 'single',
     answerKey: 'heardFrom',
-    label: 'One last question',
     title: 'How did you hear about Shelf?',
     options: [
       'X (Twitter)',

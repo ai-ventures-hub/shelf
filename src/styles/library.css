@@ -16,6 +16,69 @@
   font-size:.9rem;
 }
 
+.page-header.library-header {
+  flex-flow:row wrap;
+  align-items:center;
+  margin-bottom:var(--space-6);
+}
+
+.library-header .page-header-copy {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:var(--space-3);
+}
+
+.library-header .page-meta {
+  margin:0;
+  font-size:.88rem;
+  font-variant-numeric:tabular-nums;
+}
+
+.library-header .btn,.toolbar > .filter-anchor > .btn,.toolbar .sort-select {
+  font-size:.88rem;
+  padding-inline:var(--space-3);
+}
+
+.toolbar {
+  container:library-toolbar / inline-size;
+}
+
+.library-search {
+  position:relative;
+  flex:1 1 166px;
+  max-width:420px;
+}
+
+.library-search .search-input {
+  max-width:none;
+  padding-left:36px;
+  font-size:.88rem;
+}
+
+.library-search:has(kbd) .search-input { padding-right:48px; }
+.library-search .search-input::placeholder { color:var(--muted); }
+.library-search > svg,.library-search kbd,.sort-control > svg {
+  position:absolute;
+  top:50%;
+  transform:translateY(-50%);
+  color:var(--muted);
+  pointer-events:none;
+  left:var(--space-3);
+}
+.library-search kbd { left:auto; right:var(--space-2); }
+
+@container library-toolbar (max-width:720px) {
+  .view-toggle .btn[aria-label] { width:var(--control-compact); padding:0; }
+  .view-toggle span { display:none; }
+}
+@container library-toolbar (max-width:530px) {
+  .library-search { flex-basis:100%; max-width:none; }
+}
+@container library-toolbar (min-width:531px) and (max-width:780px) {
+  .filter-anchor .filter-popover { left:50%; transform:translateX(-50%); }
+}
+
 .filter-anchor {
   position:relative;
 }
@@ -110,19 +173,18 @@
 
 .view-toggle .btn.is-selected {
   border-color:var(--line);
-  background:var(--panel-raised);
-  color:var(--ink);
+  background:var(--tint-brand);
+  color:var(--brand-strong);
   box-shadow:0 1px 2px rgb(0 0 0 / 16%);
 }
 
 .sort-control {
-  display:inline-flex;
-  align-items:center;
-  gap:.4rem;
+  position:relative;
 }
 
-.sort-select {
+.toolbar .sort-control .sort-select {
   width:auto;
+  padding-left:34px;
   min-height:var(--control-height);
   padding-block:.3rem;
 }
@@ -228,26 +290,6 @@
   font-variant-numeric:tabular-nums;
   color:var(--muted);
 }
-.collection-actions {
-  display:flex;
-  align-items:center;
-  gap:.5rem;
-  margin-bottom:.75rem;
-}
-
-.collection-running-count {
-  color:var(--subtle);
-  font-size:.78rem;
-  font-variant-numeric:tabular-nums;
-  margin-right:auto;
-}
-
-.collection-stack-summary {
-  color:var(--muted);
-  font-size:.8rem;
-  margin:-.25rem 0 .75rem;
-}
-
 /* "Who started this?" provenance on live cards — solid, not dashed: it is a
    fact about the run, not metadata about the tool. Shown in both ui modes. */
 .origin-chip {
@@ -272,7 +314,7 @@
 }
 .tool-grid {
   display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr));
   gap:1rem;
 }
 
@@ -284,7 +326,7 @@
   padding:1.15rem 1.2rem;
   border:1px solid var(--line);
   border-radius:var(--radius-card);
-  background:linear-gradient(180deg,var(--panel-raised),var(--panel));
+  background:linear-gradient(180deg,var(--panel-raised),var(--panel)) var(--panel);
   box-shadow:var(--shadow-card);
   transition:border-color 140ms ease, box-shadow 160ms ease, transform 140ms ease;
   text-decoration:none;
@@ -295,7 +337,7 @@
 
 .tool-card[data-status=running] {
   border-color:color-mix(in srgb, var(--success) 34%, var(--line));
-  box-shadow:inset 0 2px 0 0 var(--success), var(--shadow-card);
+  background:color-mix(in srgb,var(--success) 3%,var(--panel));
 }
 
 .tool-card[data-status=starting] {
@@ -322,7 +364,7 @@
 
 .tool-card[data-status=running]:hover {
   border-color:color-mix(in srgb, var(--success) 52%, var(--line));
-  box-shadow:inset 0 2px 0 0 var(--success), var(--shadow-card-hover);
+  box-shadow:var(--shadow-card-hover);
 }
 
 .tool-card[data-status=error]:hover {
@@ -446,10 +488,6 @@
 }
 
 @media (max-width: 1000px) {
-  .tool-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .form-grid {
     grid-template-columns: 1fr;
   }
@@ -497,69 +535,66 @@
 
 /* Card footer: chips (developer) and/or inline controls. */
 .tool-card-footer {
-  margin-top: auto;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.6rem;
+  margin-top:auto;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
 }
 
 .tool-card-footer .tool-meta {
-  min-width: 0;
+  min-width:0;
+  overflow-wrap:anywhere;
 }
+
+.tool-card-footer .tool-meta:empty { display:none; }
 
 .tool-card-controls {
-  display: flex;
-  gap: 0.4rem;
-  margin-left: auto;
+  display:flex;
+  align-items:center;
+  width:100%;
+  gap:var(--space-1);
 }
 
-
-/* Semantic control colors: gold favorite, green go, red stop, brand open. */
-.control-favorite {
-  color: var(--subtle);
+/* Keep the primary action on the left and Stop away from the launch target,
+   even before the tool has a URL. The DOM follows the same order for Tab. */
+.tool-card-controls .control-launch,.tool-card-controls .control-open {
+  margin-right:auto;
+  width:82px;
+  padding-inline:0;
+  border-radius:7px;
 }
 
-.control-favorite.is-active {
-  color: var(--favorite);
-}
+.tool-card-controls .control-open { width:76px; }
 
 .control-launch {
-  color: var(--success);
-  background: var(--tint-success);
-  border-color: color-mix(in srgb, var(--success) 32%, var(--line));
+  color:var(--ink);
+  background:var(--panel-raised);
 }
-
-.control-launch:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--success) 20%, var(--panel));
-  border-color: color-mix(in srgb, var(--success) 55%, var(--line));
-}
-
-.control-stop {
-  color: var(--danger);
-  background: var(--tint-danger);
-  border-color: color-mix(in srgb, var(--danger) 32%, var(--line));
-}
-
-.control-stop:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 20%, var(--panel));
-  border-color: color-mix(in srgb, var(--danger) 55%, var(--line));
-}
-
-.control-preview {
-  color: var(--subtle);
-}
-
-/* On = a filled brand tile, so the state reads from across the room. */
-.control-preview.is-active,
-.control-preview.is-active:hover {
-  background: var(--brand);
-  border-color: var(--brand);
-  color: #081021;
-}
-
+.control-launch svg { color:var(--brand-strong); fill:currentColor; }
 .control-open {
-  color: var(--brand-strong);
+  background:var(--tint-brand);
+  border-color:color-mix(in srgb,var(--brand) 32%,var(--line));
+  color:var(--brand-strong);
+}
+
+.tool-card-controls .btn-icon {
+  border-color:transparent;
+  color:var(--muted);
+}
+
+.tool-card-controls .btn-icon:first-child { margin-left:auto; }
+.tool-card-controls .btn-icon:hover:not(:disabled) { background:var(--tint-neutral); }
+.tool-card-controls .control-favorite.is-active { color:var(--favorite); }
+.tool-card-controls .control-preview.is-active {
+  background:var(--tint-brand);
+  border-color:color-mix(in srgb,var(--brand) 45%,var(--line));
+  color:var(--brand-strong);
+}
+.tool-card-controls .control-stop { color:var(--danger); }
+.tool-card-controls .control-stop:hover:not(:disabled) {
+  border-color:var(--danger);
+  background:var(--tint-danger);
 }
 
 .tool-list-name-text {
@@ -571,13 +606,6 @@
 .row-favorite {
   color: var(--favorite);
   flex-shrink: 0;
-}
-
-.favorite-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  color: var(--favorite);
 }
 
 /* Starting: gentle pulse so port-waits read as alive, not frozen.
@@ -602,7 +630,8 @@
 .tool-card-link::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .tool-card-link:focus-visible { outline: none; }
 .tool-card:has(.tool-card-link:focus-visible) { outline: 2px solid var(--brand); outline-offset: 3px; }
-.tool-card-controls { position: relative; z-index: 1; }
+/* Only the buttons sit above the stretched link. Gaps still open details. */
+.tool-card-controls button { position:relative; z-index:1; }
 
 /* A warning owns its row, so long metadata cannot squeeze launch controls. */
 .tool-card-notice { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
@@ -659,44 +688,34 @@
 .health-warning-popover p { color:var(--muted); }
 .health-warning-popover a { color:var(--brand-strong); }
 
-/* Minimum width preserves three 32px actions, status text, and padding.
-   Auto-fit reduces columns based on available content width, including sidebar. */
+/* 220px holds a 76px action, three 32px controls, 4px gaps, padding and border. */
 .tool-grid.tool-grid-compact { grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr)); gap:12px; }
-.content-inner:has(.tool-grid-compact) { max-width:1440px; }
+.content-inner:has(.view-toggle [data-view="compact"][aria-pressed="true"]) { max-width:1440px; }
 .tool-card.tool-card-compact {
   min-width:0;
-  min-height:114px;
+  min-height:122px;
   display:grid;
-  grid-template-rows:36px 32px;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:44px 32px;
   gap:12px;
   padding:16px;
-  border:1px solid var(--line);
   border-radius:12px;
-  background:var(--panel);
+  background-image:none;
 }
-.tool-card-compact .tool-card-top { justify-content:flex-start; gap:10px; min-width:0; }
+.tool-card-compact .tool-card-top { align-items:center; justify-content:flex-start; gap:10px; min-width:0; }
 .tool-card-compact .tool-icon { width:24px; height:24px; border-radius:7px; font-size:12px; }
 .tool-card-compact .tool-icon-lucide-svg { width:16px; height:16px; }
 .tool-card-compact .tool-name { min-width:0; margin:0; font-size:13px; line-height:18px; font-weight:600; }
-.tool-card-compact .tool-card-link { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.tool-card-compact .tool-card-link { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .tool-card-compact .tool-card-notice { position:absolute; top:12px; right:12px; }
 .tool-card-compact:has(.health-warning-icon) .tool-card-top { padding-right:36px; }
 .health-warning-trigger.health-warning-icon { width:32px; height:32px; padding:0; justify-content:center; background:transparent; border-color:transparent; }
 .health-warning-trigger.health-warning-icon:hover,.health-warning-trigger.health-warning-icon[aria-expanded=true] { background:color-mix(in srgb,var(--warning) 12%,var(--panel)); }
-/* Compact cards: icon beside the name with the status line right under it
-   ("● Running · You"), then the controls on their own full-width row. Fixed
-   height (122px) keeps the grid's rhythm; five icon buttons never overflow. */
-.tool-card.tool-card-compact { grid-template-rows:44px 32px; }
-.tool-card-compact .tool-card-top { align-items:flex-start; }
 .tool-card-compact .tool-card-head { display:flex; flex-direction:column; gap:2px; min-width:0; flex:1; }
-.tool-card-compact .tool-card-link { -webkit-line-clamp:1; }
 .tool-compact-meta { display:flex; align-items:center; gap:4px; min-width:0; font-size:11px; line-height:14px; white-space:nowrap; overflow:hidden; }
 .tool-card-compact .tool-card-footer { margin:0; height:32px; align-items:center; gap:8px; }
-.tool-card-compact .tool-card-controls { flex:1 0 100%; margin-left:0; }
-.tool-card-compact .status-pill { padding:0; min-height:0; background:none; font-size:11px; font-weight:500; }
+.tool-card-compact .status-pill { padding:0; min-height:0; background:none; font-size:12px; font-weight:500; }
 .tool-card-compact .status-pill[data-tone=neutral] { color:var(--muted); }
-.tool-card-compact .tool-card-controls { gap:6px; }
-.tool-card-compact .tool-card-controls .btn { width:32px; height:32px; min-height:32px; flex-shrink:0; }
 .tool-card-compact .tool-meta { display:none; }
 .tool-card-compact .origin-chip { display:inline; max-width:100%; min-height:0; padding:0; border:0; border-radius:0; font-size:11px; line-height:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--muted); }
 .tool-compact-add { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:122px; border:1px dashed var(--line); border-radius:12px; color:var(--muted); font-size:13px; text-decoration:none; }

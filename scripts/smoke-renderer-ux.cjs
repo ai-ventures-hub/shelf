@@ -14,18 +14,31 @@ app.setAsDefaultProtocolClient = () => true
 app.setLoginItemSettings = () => {}
 const { LibraryStore } = require('../dist-electron/shared/library-store')
 const { DEFAULT_UI_PREFS } = require('../dist-electron/shared/types')
-fs.writeFileSync(path.join(root, 'prefs.json'), JSON.stringify({ ...DEFAULT_UI_PREFS, viewMode: 'grid', appearance: 'dark', uiMode: 'developer', globalShortcutEnabled: false, menuBarEnabled: false, closeToMenuBar: false, launchAtLogin: false, onboardingCompletedVersion: '2.0.0', windowBounds: { width: 1440, height: 900 } }))
+fs.writeFileSync(path.join(root, 'prefs.json'), JSON.stringify({ ...DEFAULT_UI_PREFS, gatewayBlockedToolIds: ['prior-block'], viewMode: 'grid', appearance: 'dark', uiMode: 'developer', globalShortcutEnabled: false, menuBarEnabled: false, closeToMenuBar: false, launchAtLogin: false, onboardingCompletedVersion: '2.0.0', windowBounds: { width: 1440, height: 900 } }))
 const store = new LibraryStore(root)
 const URL = 'http://127.0.0.1:4412'
-store.save({ id: 'ux-0', name: 'Alpha Server', projectPath: root, launchCommand: 'echo fixture', url: URL, port: 4412, description: 'Serves a local page.', tags: [] })
-store.save({ id: 'ux-1', name: 'Beta Script', projectPath: root, launchCommand: 'echo fixture', description: 'Runs once and exits.', tags: [] })
-store.save({ id: 'ux-2', name: 'Gamma Broken', projectPath: root, launchCommand: 'echo fixture', description: 'Fails to launch.', tags: [] })
+store.save({ id: 'ux-0', name: 'Alpha Server', iconLucide: 'Server', iconBackground: '#7895ff', projectPath: root, launchCommand: 'echo fixture', url: URL, port: 4412, description: 'Serves a local page.', tags: [] })
+store.save({ id: 'ux-1', name: 'Beta Script', agentAccess: [{ id: 'local-api', kind: 'http-api', entrypoint: URL, setupRequired: false }], projectPath: root, launchCommand: 'echo fixture', description: 'Runs once and exits.', tags: [] })
+store.save({ id: 'ux-2', name: 'Gamma Broken', agentAccess: [{ id: 'command', kind: 'cli', entrypoint: 'echo', setupRequired: true }], projectPath: root, launchCommand: 'echo fixture', description: 'Fails to launch.', tags: [] })
 
 let states = [{ toolId: 'ux-0', status: 'running', startedBy: { kind: 'gui' } }]
 let drafts = [{ id: 'draft-1', name: 'Delta Draft', projectPath: root, launchCommand: 'npm run dev', envKeys: [], updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() }]
 let boardFails = true
+let activity = []
+let draftReadFails = false
+let openGaps = []
+let cursorFailed = false
+let cursorConnected = false
+const clientStatus = (configPath, extra = {}) => ({
+  connected: true, matches: true, configPath, nodeOk: true, serverOk: true, ...extra,
+})
 const counts = { logs: 0, gaps: 0, suggestions: 0, receipts: 0 }
 const calls = []
+const previousRun = {
+  id: 'previous', toolId: 'ux-0', toolName: 'Alpha Server', launchCommand: 'echo fixture',
+  startedAt: new Date(Date.now() - 3600000).toISOString(), outcome: 'stopped',
+  durationMs: 125000, startedBy: { kind: 'gui' }, message: 'Stopped by user.',
+}
 let companionStatus = {
   enabled: false, running: false, url: null, bindAddress: null, port: 48620,
   interfaces: [], tailscaleDetected: false, certFingerprint: 'fixture',
@@ -40,7 +53,7 @@ async function run(win) {
   const js = code => win.webContents.executeJavaScript(code, true)
   async function until(code, label = code) {
     for (let i = 0; i < 100; i++) { if (await js(code)) return; await pause(50) }
-    throw Error(`Timed out: ${label}`)
+    throw Error(`Timed out: ${label} on ${await js('location.hash')} with focus on ${await js('document.activeElement?.className')}`)
   }
   async function press(keyCode, modifiers = []) {
     app.focus({ steal: true })
@@ -120,11 +133,67 @@ async function run(win) {
   await pause(200)
   assert.ok(counts.gaps > before.gaps, 'a gaps file change refreshes the sidebar count')
 
-  // Waiting count is shared: rejecting on the page updates the sidebar.
+  // Review a failed launch and a draft without actually running or registering anything.
+  const ago = minutes => new Date(Date.now() - minutes * 60000).toISOString()
+  const proposal = {
+    ...drafts[0], projectPath: '/Users/you/Shelf Tools/delta', client: 'Claude Code',
+    description: 'Validate invoices before exporting a batch.', capabilities: ['Review invoices'],
+    remotePreview: true, envKeys: ['EXPORT_FORMAT'], port: 4400, updatedAt: ago(12),
+  }
+  drafts = [proposal]
+  openGaps = [{ id: 'gap-a', capabilities: ['convert documents'], task: 'Convert documents to PDF', lastRequestedAt: ago(53), occurrenceCount: 2, reason: 'No local tool matched.' }]
+  win.webContents.send('data:external-change', 'tool-drafts.json')
+  win.webContents.send('data:external-change', 'capability-gaps.json')
+  win.webContents.send('process:update', { toolId: 'ux-1', status: 'error', code: 'port_in_use', port: 4401, detail: 'Address in use.' })
+  await click('.sidebar a[href="#/needs-you"]')
+  await until("document.querySelector('.draft-card')?.textContent.includes('EXPORT_FORMAT') && document.querySelector('#inbox-gaps-title')")
+  assert.match(await js("document.querySelector('.draft-card').textContent"), /paired with Shelf/)
+  await until("document.querySelector('.sidebar a[href*=needs-you]')?.getAttribute('aria-label') === 'Needs you, 3 items'")
+  await capture('needs-you')
+  win.setSize(900, 600)
+  await until('innerWidth <= 900')
+  assert.equal(await js("document.querySelector('.review-page').scrollWidth <= document.querySelector('.review-page').clientWidth"), true)
+  await capture('needs-you-narrow')
+  win.setSize(1440, 900)
+  await until('innerWidth >= 1200')
+  await click('.inbox-row .btn-primary')
+  await until("!document.querySelector('#inbox-errors-title')")
+  assert.deepEqual(calls.at(-1), ['start', 'ux-1', { onPortConflict: 'reassign' }])
+  win.webContents.send('process:update', { toolId: 'ux-1', status: 'stopped' })
+  openGaps = []
+  win.webContents.send('data:external-change', 'capability-gaps.json')
+  drafts = [{ ...proposal, updatedAt: ago(1), launchCommand: 'npm run revised' }]
+  await click('.draft-card .btn-primary')
+  await until("document.querySelector('.draft-card')?.textContent.includes('npm run revised')")
+  assert.deepEqual(calls.at(-1), ['accept', proposal.id, proposal.updatedAt])
+  await click('.draft-card .btn-primary')
+  await until("document.querySelector('.empty-state')?.textContent.includes('All clear')")
+  assert.equal(calls.filter(c => c[0] === 'accept').length, 2)
+  draftReadFails = true
+  win.webContents.send('data:external-change', 'tool-drafts.json')
+  await until("document.querySelector('.review-page [role=alert]')?.textContent.includes('Could not load drafts')")
+  assert.equal(await js("!!document.querySelector('.empty-state')"), false, 'load failures never report all clear')
+  draftReadFails = false
+  drafts = [proposal]
+  await click('.review-page [role=alert] button')
+  await until("!!document.querySelector('.sidebar a[href*=drafts]')")
   await click('.sidebar a[href="#/drafts"]')
-  await until(`[...document.querySelectorAll('.draft-card button')].some(b=>b.textContent==='Reject')`)
-  await js(`[...document.querySelectorAll('.draft-card button')].find(b=>b.textContent==='Reject').click()`)
+  await until("!!document.querySelector('.draft-card .btn-quiet')")
+  await click('.draft-card .btn-quiet')
+  await until("!!document.querySelector('dialog[open]')")
+  await press('Escape')
+  await until("!document.querySelector('dialog[open]')")
+  assert.equal(drafts.length, 1)
+  await click('.draft-card .btn-quiet')
+  await until("!!document.querySelector('dialog[open] .btn-danger')")
+  drafts = [{ ...proposal, updatedAt: ago(1), launchCommand: 'npm run revised' }]
+  await click('dialog[open] .btn-danger')
+  await until("document.querySelector('.draft-card')?.textContent.includes('npm run revised')", 'reject keeps a newer draft')
+  await click('.draft-card .btn-quiet')
+  await until("!!document.querySelector('dialog[open] .btn-danger')")
+  await click('dialog[open] .btn-danger')
   await until(`!document.querySelector('.sidebar a[href="#/drafts"]')`, 'sidebar Waiting item disappears after reject')
+  await js("document.querySelectorAll('.toast-dismiss').forEach(button => button.click())")
 
   // Activity: an error is an error, not "Nothing recorded yet", and retry works.
   await js(`location.hash='#/activity'`)
@@ -133,6 +202,43 @@ async function run(win) {
   boardFails = false
   await js(`[...document.querySelectorAll('.warning-card button')].find(b=>b.textContent==='Try again').click()`)
   await until(`document.body.textContent.includes('Nothing recorded yet') && !document.querySelector('.warning-card')`, 'activity retry')
+
+  const { buildMorningBoard } = require('../dist-electron/shared/morning-board')
+  activity = buildMorningBoard({
+    receipts: [previousRun, { ...previousRun, id: 'failed', toolId: 'ux-2', toolName: 'Gamma Broken', outcome: 'failed', startedAt: ago(4), startedBy: { kind: 'mcp', client: 'Codex' } },
+      { ...previousRun, id: 'old', toolId: 'deleted', toolName: 'Old project', startedAt: ago(1700) }],
+    clients: [{ kind: 'claude-code', lastSeenAt: ago(9) }], gaps: [], profiles: [], drafts: [], verifications: [],
+  })
+  win.webContents.send('data:external-change', 'receipts.json')
+  await until("document.querySelectorAll('.activity-row').length===4")
+  assert.equal(await js("document.querySelectorAll('a.activity-row').length"), 3, 'no broken tool links')
+  win.webContents.send('app:focus-search')
+  await until("document.activeElement?.getAttribute('aria-label') === 'Search activity'")
+  await js("document.activeElement.blur()")
+  await capture('activity')
+  win.setSize(900, 600)
+  await until('innerWidth <= 900')
+  await capture('activity-narrow')
+  const filter = (selector, value) => js(`(() => {
+    const el = document.querySelector(${JSON.stringify(selector)})
+    const search = el.type === 'search'
+    Object.getOwnPropertyDescriptor(search ? HTMLInputElement.prototype : HTMLSelectElement.prototype, 'value').set.call(el, ${JSON.stringify(value)})
+    el.dispatchEvent(new Event(search ? 'input' : 'change', { bubbles:true }))
+  })()`)
+  await filter('[aria-label="Event type"]', 'launch')
+  await filter('[aria-label="Source"]', 'codex')
+  await until("document.querySelectorAll('.activity-row').length === 1 && document.querySelector('.activity-row').textContent.includes('Gamma Broken')")
+  await filter('[aria-label="Search activity"]', 'alpha')
+  await until("document.body.textContent.includes('No matching activity')")
+  await click('.review-page .toolbar button')
+  await filter('[aria-label="Search activity"]', 'alpha')
+  await until("document.querySelectorAll('.activity-row').length===1")
+  await click('a.activity-row')
+  await until("document.querySelector('.run-output-select select')?.value === 'previous'", 'activity selects the exact run')
+  win.setSize(1440, 900)
+  await js("location.hash='#/activity'")
+  await until("!!document.querySelector('.activity-row')")
+  console.log('OK: inbox recovery, draft revision and confirmation, stale data, activity filters and exact run links')
 
   // Run output: pushed lines append without re-reading or remounting rows.
   await js(`location.hash='#/tools/ux-0/runs'`)
@@ -159,6 +265,29 @@ async function run(win) {
   // Overview: live tail; confirm dialog uses verbs and keeps the tool on cancel.
   await js(`location.hash='#/tools/ux-0'`)
   await until(`!!document.querySelector('.log-tail') && document.querySelectorAll('.log-tail .log-line').length===8`, 'overview tail')
+  win.webContents.send('process:update', {
+    toolId: 'ux-0', status: 'running', startedBy: { kind: 'mcp', client: 'Codex' },
+    startedAt: new Date(Date.now() - 600000).toISOString(), pid: 12345, port: 4412,
+  })
+  await until(`document.querySelector('.runtime-facts')?.textContent.includes('Codex')`)
+  assert.equal(await js(`document.querySelector('.status-pill')?.dataset.status`), 'running')
+  assert.equal(await js(`document.body.textContent.includes('Stopped · never launched')`), false)
+  assert.equal(await js(`document.querySelectorAll('.log-tail time').length`), 8)
+  assert.equal(await js(`document.querySelector('.log-tail').tabIndex`), 0)
+  await until(`!!document.querySelector('.recent-runs .receipt-row')`)
+  await js(`document.querySelector('h1').focus()`)
+  await capture('tool-running')
+  win.setSize(900, 600)
+  await pause(200)
+  assert.equal(await js(`document.documentElement.scrollWidth <= innerWidth`), true, 'detail fits minimum window')
+  await capture('tool-narrow')
+  await click('.recent-runs .receipt-row button')
+  await until(`location.hash==='#/tools/ux-0/runs?run=previous' && document.querySelector('.run-output-select select')?.value==='previous'`)
+  assert.equal(await js(`!!document.querySelector('.log-follow')`), false, 'a saved run cannot follow live output')
+  await click('.tool-sections a[href="#/tools/ux-0"]')
+  await until(`!!document.querySelector('.runtime-facts')`)
+  win.setSize(1440, 900)
+  await pause(200)
   await click('[aria-label="More actions"]')
   await until(`document.activeElement?.getAttribute('role')==='menuitem'`)
   await js(`[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent==='Remove').click()`)
@@ -202,6 +331,99 @@ async function run(win) {
   win.webContents.reload()
   await until(`document.documentElement.dataset.theme==='light' && document.querySelectorAll('.tool-card').length===2`)
   await capture('library-light')
+  await js(`location.hash='#/tools/ux-2'`)
+  await until(`!!document.querySelector('.runtime-facts')`)
+  assert.equal(await js(`document.querySelector('.status-pill').dataset.status`), 'stopped')
+  assert.equal(await js(`!!document.querySelector('.recent-runs')`), false)
+  await capture('tool-stopped')
+  win.webContents.send('process:update', {
+    toolId: 'ux-2', status: 'error', code: 'port_in_use', message: 'Port 4412 is busy.',
+    detail: 'Port 4412 is busy.', exitCode: 1, port: 4412,
+  })
+  await until(`!!document.querySelector('.warning-card .btn-primary') && !!document.querySelector('.log-tail')`)
+  assert.equal(await js(`document.querySelector('.warning-card .btn-primary').textContent`), 'Launch on a free port')
+  assert.equal(await js(`document.querySelectorAll('.remedy-detail').length`), 1)
+  await capture('tool-error')
+
+  // Settings and AI clients use only this profile and local fixture IPC.
+  await js("location.hash='#/settings'")
+  await until("!!document.querySelector('#idle-stop-minutes')")
+  await capture('settings-light')
+  await click('.sidebar a[href="#/activity"]')
+  await until("document.querySelectorAll('.activity-row').length === 4")
+  await capture('activity-light')
+  await click('.sidebar a[href="#/settings"]')
+  await until("!!document.querySelector('#idle-stop-minutes')")
+  await click('.settings-group .setting-switch input')
+  await until("document.querySelector('#idle-stop-minutes').disabled")
+  await click('.settings-group .detail-link')
+  await until("document.querySelector('.agent-permissions input')?.disabled")
+  await click('.agent-permissions .detail-link')
+  await until("!!document.querySelector('#idle-stop-minutes')")
+  await click('.settings-group .setting-switch input')
+  await until("!document.querySelector('#idle-stop-minutes').disabled")
+  const section = async id => {
+    await click(`.settings-page a[href="#/settings?section=${id}"]`)
+    await until(`document.querySelector('.settings-page a[aria-current=page]')?.href.endsWith('section=${id}')`)
+  }
+  await section('appearance')
+  await click('.appearance-card:last-child input')
+  await until("document.documentElement.dataset.theme==='dark'")
+  await capture('appearance')
+  await section('shortcuts')
+  assert.equal(await js("document.querySelector('#shortcut').disabled"), true)
+  await capture('shortcuts')
+  await section('updates')
+  await section('advanced')
+  await section('general')
+  await capture('general')
+  await click('.settings-group .detail-link')
+  await until("document.querySelectorAll('.mcp-client-row[data-state=connected]').length===2")
+  assert.equal(await js("document.querySelectorAll('.mcp-client-row[data-state=configured]').length"), 1)
+  assert.equal(await js("document.querySelectorAll('.agent-permissions input').length"), 1, 'CLI-only tools are not gateway switches')
+  await capture('connections')
+  await click('.agent-permissions input')
+  await until("!document.querySelector('.agent-permissions input').checked")
+  const savedPrefs = () => JSON.parse(fs.readFileSync(path.join(root, 'prefs.json')))
+  assert.deepEqual(savedPrefs().gatewayBlockedToolIds, ['prior-block', 'ux-1'])
+  await click('.agent-permissions input')
+  await until("document.querySelector('.agent-permissions input').checked")
+  assert.deepEqual(savedPrefs().gatewayBlockedToolIds, ['prior-block'])
+  cursorFailed = true
+  await click('.mcp-overview-aside button')
+  await until("!!document.querySelector('.mcp-client-row[data-state=error]')")
+  assert.equal(await js("document.querySelectorAll('.mcp-client-row[data-state=connected]').length"), 2)
+  cursorFailed = false
+  await click('.mcp-client-row[data-state=error] .btn-primary')
+  await until("!!document.querySelector('.mcp-client-row[data-state=disconnected]')")
+  assert.equal(calls.some(c => c[0] === 'connect-cursor'), false, 'status retry is read-only')
+  await click('.mcp-client-row[data-state=disconnected] .btn-primary')
+  await until("!!document.querySelector('.mcp-client-row[data-state=restart]')")
+  assert.equal(calls.filter(c => c[0] === 'connect-cursor').length, 1)
+  await click('[aria-label="Cursor actions"]')
+  await click('.mcp-client-row .overflow-menu-item.is-danger')
+  await until("!!document.querySelector('dialog[open]')")
+  await press('Escape')
+  await until("!document.querySelector('dialog[open]')")
+  assert.equal(calls.some(c => c[0] === 'disconnect-cursor'), false)
+  await click('.mcp-advanced-toggle')
+  await until("document.querySelector('.mcp-advanced-body').textContent.includes('.claude.json')")
+  await click('.mcp-guide-tab:nth-child(3)')
+  assert.ok(await js("document.querySelector('.mcp-advanced-guides pre').textContent.includes('mcp_servers.shelf')"))
+  win.setSize(900, 600)
+  await until("innerWidth <= 900")
+  assert.equal(await js('document.documentElement.scrollWidth <= innerWidth'), true)
+  await capture('connections-narrow')
+  await click('.agent-permissions .detail-link')
+  await until("!!document.querySelector('.settings-columns')")
+  assert.equal(await js('document.documentElement.scrollWidth <= innerWidth'), true)
+  await capture('settings-narrow')
+  await click('[name="experience"]')
+  await until("!document.querySelector('.settings-page a[href*=advanced]')")
+  await click('.settings-group .detail-link')
+  await until("document.querySelectorAll('.mcp-client-row').length===3")
+  assert.equal(await js("!!document.querySelector('.mcp-advanced-toggle')"), false)
+  console.log('OK: settings modes, theme selection, gateway scope, independent connection checks, read-only retry and disconnect confirmation')
 
   // Address-change recovery requires explicit confirmation and updates status.
   await js(`location.hash='#/settings?section=companion'`)
@@ -237,17 +459,48 @@ function finish(code) {
 require('../dist-electron/electron/main')
 app.whenReady().then(() => {
   const handlers = {
+    'system:mcpServerPath': () => '/Fixture/Shelf/server.js',
+    'mcpClients:detect': () => ['claude', 'claude-code', 'cursor', 'codex'].map(kind => ({ kind, installed: kind !== 'claude-code' })),
+    'claude:status': () => clientStatus('~/claude_desktop_config.json', { claudeLoaded: true, lastSeenAt: new Date(Date.now() - 120000).toISOString() }),
+    'claudeCode:status': () => clientStatus('~/.claude.json', { lastSeenAt: new Date(Date.now() - 3600000).toISOString() }),
+    'codex:status': () => clientStatus('~/.codex/config.toml', { lastSeenAt: new Date().toISOString() }),
+    'cursor:status': () => {
+      if (cursorFailed) throw Error('Fixture status unavailable')
+      return clientStatus('~/.cursor/mcp.json', { connected: cursorConnected, matches: cursorConnected })
+    },
+    'cursor:connect': () => {
+      calls.push(['connect-cursor'])
+      cursorConnected = true
+      return { status: clientStatus('~/.cursor/mcp.json') }
+    },
+    'cursor:disconnect': () => {
+      calls.push(['disconnect-cursor'])
+      cursorConnected = false
+      return { status: clientStatus('~/.cursor/mcp.json', { connected: false, matches: false }) }
+    },
     'tools:health': () => [],
     'process:states': () => states,
     'process:logs': () => { counts.logs++; return fixtureLines },
-    'capabilityGaps:list': () => { counts.gaps++; return [] },
+    'capabilityGaps:list': () => { counts.gaps++; return openGaps },
     'capabilityGaps:suggestions': () => { counts.suggestions++; return [] },
-    'receipts:list': () => { counts.receipts++; return [] },
-    'drafts:list': () => drafts,
-    'drafts:reject': (_e, id) => { drafts = drafts.filter(d => d.id !== id) },
-    'activity:board': () => { if (boardFails) throw new Error('Fixture board is unavailable.'); return [] },
-    'process:start': (_e, id) => {
-      calls.push(['start', id])
+    'receipts:list': (_e, opts) => { counts.receipts++; return opts?.toolId === previousRun.toolId ? [previousRun] : [] },
+    'drafts:list': () => {
+      if (draftReadFails) throw Error('Draft read failed.')
+      return drafts
+    },
+    'drafts:accept': (_e, id, revision) => {
+      calls.push(['accept', id, revision])
+      if (revision !== drafts.find(d => d.id === id)?.updatedAt) throw Error('Draft revision changed.')
+      drafts = drafts.filter(d => d.id !== id)
+      return { outcome: 'saved' }
+    },
+    'drafts:reject': (_e, id, revision) => {
+      if (revision !== drafts.find(d => d.id === id)?.updatedAt) throw Error('Draft revision changed.')
+      drafts = drafts.filter(d => d.id !== id)
+    },
+    'activity:board': () => { if (boardFails) throw new Error('Fixture board is unavailable.'); return activity },
+    'process:start': (_e, id, options) => {
+      calls.push(['start', id, options])
       if (id === 'ux-2') throw new Error('Fixture launch refused.')
       return { toolId: id, status: 'running' }
     },

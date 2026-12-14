@@ -1,5 +1,6 @@
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CircleCheck, CircleHelp, CircleAlert, Monitor } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Modal } from './Modal'
 import type { Tool, ToolEnvironment } from '../types'
@@ -63,7 +64,7 @@ export function ToolEnvironmentPanel({ tool }: { tool: Tool }) {
     <section className="panel" aria-labelledby="environment-title">
       <div className="panel-header">
         <h2 id="environment-title" className="panel-title">
-          Environment
+          <Monitor size={16} aria-hidden /> Environment
         </h2>
         <button
           className="btn btn-quiet btn-sm"
@@ -73,10 +74,9 @@ export function ToolEnvironmentPanel({ tool }: { tool: Tool }) {
           {busy ? 'Checking…' : 'Check again'}
         </button>
       </div>
-      <div className="panel-body stack">
+      <div className="panel-body stack environment-checks">
         <p className="muted">
-          Read-only checks of local setup. A successful check does not prove API access or that the
-          app will start.
+          These read-only checks cover local setup. They don’t test API access or launch the tool.
         </p>
         {error && (
           <p role="alert" className="form-error">
@@ -84,19 +84,19 @@ export function ToolEnvironmentPanel({ tool }: { tool: Tool }) {
           </p>
         )}
         {notice && <p role="status">{notice}</p>}
-        {result?.checks.map((check) => (
-          <div key={check.label + check.detail}>
-            <strong>
-              {check.label} ·{' '}
-              {check.status === 'ready'
-                ? 'Found'
-                : check.status === 'missing'
-                  ? 'Needs attention'
-                  : 'Check needed'}
-            </strong>
-            <p>{check.detail}</p>
-          </div>
-        ))}
+        {result?.checks.map((check) => {
+          const Icon = check.status === 'ready' ? CircleCheck : check.status === 'missing' ? CircleAlert : CircleHelp
+          return (
+            <div className="environment-check" data-status={check.status} key={check.label + check.detail}>
+              <Icon size={16} aria-hidden />
+              <div>
+                <strong>{check.label}</strong>
+                <span> · {check.status === 'ready' ? 'Found' : check.status === 'missing' ? 'Needs attention' : 'Check needed'}</span>
+                <p>{check.detail}</p>
+              </div>
+            </div>
+          )
+        })}
         {result && (
           <p className="muted">Checked {new Date(result.checkedAt).toLocaleTimeString()}</p>
         )}
@@ -105,7 +105,9 @@ export function ToolEnvironmentPanel({ tool }: { tool: Tool }) {
             Review setup commands
           </button>
         )}
-        <Link to={`/tools/${tool.id}/edit`}>Edit configuration</Link>
+        {(error || result?.checks.some((check) => check.status !== 'ready')) && (
+          <Link to={`/tools/${tool.id}/edit`}>Edit configuration</Link>
+        )}
       </div>
       {guard.prompt}
       <Modal

@@ -135,9 +135,7 @@ export function NewProfileWizard({ open, onCancel, onCreate }: NewProfileWizardP
         {step === 'source' ? (
           <>
             <p className="field-hint" style={{ margin: '0 0 .85rem' }}>
-              Start “{name.trim()}” from a neutral starter palette, or seed it with
-              the tokens a project already declares (CSS custom properties, Tailwind
-              config — nothing is guessed).
+              Choose a starting point for “{name.trim()}”.
             </p>
             <div className="import-tokens-sources">
               <button
@@ -148,9 +146,9 @@ export function NewProfileWizard({ open, onCancel, onCreate }: NewProfileWizardP
                 onClick={() => void createWith({ name: name.trim(), tokens: STARTER_TOKENS })}
               >
                 <span className="quick-open-row-main">
-                  <span className="quick-open-row-title">Blank</span>
+                  <span className="quick-open-row-title">Starter palette</span>
                   <span className="quick-open-row-sub">
-                    Starter palette you replace by hand
+                    Customize colors and fonts by hand
                   </span>
                 </span>
               </button>

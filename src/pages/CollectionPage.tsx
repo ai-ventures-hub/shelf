@@ -2,16 +2,17 @@
  * Collection detail reuses LibraryPage filtering, plus membership management
  * and stack actions (start/stop every member).
  */
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Play, Square } from 'lucide-react'
+import { Activity, ArrowRight, Bot, Layers, ListOrdered, Palette, Play, SlidersHorizontal, Square, X } from 'lucide-react'
 import { LibraryPage } from './LibraryPage'
 import { useConfirm } from '../components/feedback/ConfirmDialog'
 import { errorText } from '../lib/errorText'
 import { useDesignProfiles } from '../hooks/useDesignProfiles'
 import { useLibrary } from '../hooks/useLibrary'
 import { usePrefs } from '../hooks/usePrefs'
-import { parseEnvKeyList } from '../../shared/stack-contract'
+import { CollectionEditor } from '../components/CollectionEditor'
+import { OverflowMenu } from '../components/OverflowMenu'
 import type { Collection, CollectionActionResult } from '../types'
 
 function summarizeStackResult(
@@ -44,105 +45,47 @@ function summarizeStackResult(
   return parts.length ? parts.join(' · ') : 'Nothing to do.'
 }
 
-function EnvKeyField({
-  toolId,
-  toolName,
-  keys,
-  collection,
-  saveCollection,
-}: {
-  toolId: string
-  toolName: string
-  keys: string
-  collection: Collection
-  saveCollection: (collection: Collection) => Promise<Collection>
-}) {
-  const [text, setText] = useState(keys)
-
-  return (
-    <label className="stack-contract-row">
-      <span title={toolName}>{toolName}</span>
-      <input
-        className="field-input"
-        value={text}
-        spellCheck={false}
-        aria-label={`Env keys required before ${toolName}`}
-        placeholder="API_KEY, DATABASE_URL"
-        onChange={(event) => setText(event.target.value)}
-        onBlur={() => {
-          const requireEnvKeys = parseEnvKeyList(text)
-          const others = (collection.stack?.steps || []).filter((step) => step.toolId !== toolId)
-          const steps = requireEnvKeys.length
-            ? [...others, { toolId, requireEnvKeys }]
-            : others
-          const ordered = collection.stack?.ordered === true
-          void saveCollection({
-            ...collection,
-            // Always send an object. IPC drops undefined, which would look
-            // like "leave the stored contract alone" and the checkbox would stick.
-            stack: { ordered, steps },
-          })
-        }}
-      />
-    </label>
-  )
-}
-
 export function CollectionPage() {
   const { collectionId } = useParams()
+  const { collections, loading, loadFailed, error, refresh } = useLibrary()
+  const collection = collections.find(c => c.id === collectionId)
+  if (loading && !collection) return <p role="status">Loading collection…</p>
+  if (loadFailed) return (
+    <div className="warning-card" role="alert">
+      {error} <button className="btn btn-sm" onClick={() => void refresh()}>Retry</button>
+    </div>
+  )
+  if (!collection) return (
+    <div className="empty-state">
+      <div>
+        <h2>Collection not found</h2>
+        <Link className="btn btn-primary" to="/">Back to library</Link>
+      </div>
+    </div>
+  )
+  // Do not carry edits, launch feedback or library filters across collections.
+  return <CollectionDetail key={collection.id} collection={collection} />
+}
+
+function CollectionDetail({ collection }: { collection: Collection }) {
   const navigate = useNavigate()
-  const { tools, collections, states, loading, refresh, saveCollection, deleteCollection } =
-    useLibrary()
+  const { tools, states, refresh, deleteCollection } = useLibrary()
   const { prefs } = usePrefs()
+  const { profiles } = useDesignProfiles()
   const confirm = useConfirm()
-  const collection = collections.find((c) => c.id === collectionId)
   const [editing, setEditing] = useState(false)
   const [stackBusy, setStackBusy] = useState<'start' | 'stop' | null>(null)
-  const [stackSummary, setStackSummary] = useState<string | null>(null)
-  const { profiles: designProfiles } = useDesignProfiles()
-
-  const members = useMemo(() => {
-    if (!collection) return []
-    return tools.filter((t) => collection.toolIds.includes(t.id))
-  }, [tools, collection])
-
-  const runningCount = members.filter((t) => {
-    const status = states[t.id]?.status
-    return status === 'running' || status === 'starting'
-  }).length
-
-  // Collections arrive with the first library read; until then "not found"
-  // would be a false claim.
-  if (loading && !collection) return <p className="muted" role="status">Loading collection…</p>
-
-  if (!collection || !collectionId) {
-    return (
-      <div className="empty-state">
-        <div>
-          <h2>Collection not found</h2>
-          <Link className="btn btn-primary" to="/">
-            Back to library
-          </Link>
-        </div>
-      </div>
-    )
-  }
-
-  async function toggleMember(toolId: string) {
-    if (!collection) return
-    const has = collection.toolIds.includes(toolId)
-    await saveCollection({
-      ...collection,
-      toolIds: has
-        ? collection.toolIds.filter((id) => id !== toolId)
-        : [...collection.toolIds, toolId],
-    })
-  }
+  const [summary, setSummary] = useState<{ text: string; failed: boolean } | null>(null)
+  const byId = new Map(tools.map(tool => [tool.id, tool]))
+  const members = collection.toolIds.flatMap(id => byId.get(id) ?? [])
+  const running = members.filter(tool => states[tool.id]?.status === 'running').length
+  const starting = members.filter(tool => states[tool.id]?.status === 'starting').length
+  const profile = profiles.find(item => item.id === collection.designProfileId)
+  const ordered = collection.stack?.ordered
 
   async function runStackAction(action: 'start' | 'stop') {
-    if (!collection) return
     setStackBusy(action)
-    setStackSummary(null)
+    setSummary(null)
     try {
       const result =
         action === 'start'
@@ -152,190 +95,103 @@ export function CollectionPage() {
               prefs.uiMode === 'simple' ? { onPortConflict: 'reassign' } : undefined,
             )
           : await window.shelf.stopCollection(collection.id)
-      setStackSummary(summarizeStackResult(result, action))
+      setSummary({
+        text: summarizeStackResult(result, action),
+        failed: result.results.some(item => item.outcome === 'failed' || item.outcome === 'blocked'),
+      })
     } catch (err) {
-      setStackSummary(err instanceof Error ? err.message : String(err))
+      setSummary({ text: errorText(err), failed: true })
     } finally {
       setStackBusy(null)
       void refresh()
     }
   }
 
+  async function remove() {
+    if (!await confirm({
+      title: `Delete collection “${collection.name}”?`,
+      message: 'Tools stay in your library. The launch order and collection settings will be removed.',
+      confirmLabel: 'Delete collection',
+      cancelLabel: 'Keep collection',
+      danger: true,
+    })) return
+    try {
+      await deleteCollection(collection.id)
+      navigate('/')
+    } catch (err) {
+      setSummary({ text: errorText(err), failed: true })
+    }
+  }
+
   return (
     <>
-      <div className="collection-actions">
-        {collection.origin === 'agent' ? (
-          // Same "agent drafted this, you decide" cue as the Design list.
-          // Editing anything on this page adopts it (collections:save).
-          <span
-            className="tag-chip"
-            title="An agent created this collection over MCP. Edit it here and it becomes yours."
-          >
-            From agent
-          </span>
-        ) : null}
-        <button
-          type="button"
-          className="btn btn-primary btn-sm"
-          disabled={stackBusy !== null || members.length === 0 || runningCount === members.length}
-          onClick={() => void runStackAction('start')}
-        >
-          <Play size={13} aria-hidden style={{ marginRight: 4 }} />
-          {stackBusy === 'start'
-            ? 'Starting stack…'
-            : collection.stack?.ordered
-              ? 'Start in order'
-              : 'Start stack'}
-        </button>
-        {runningCount > 0 ? (
-          <button
-            type="button"
-            className="btn btn-quiet btn-sm"
-            disabled={stackBusy !== null}
-            onClick={() => void runStackAction('stop')}
-          >
-            <Square size={13} aria-hidden style={{ marginRight: 4 }} />
-            {stackBusy === 'stop' ? 'Stopping stack…' : 'Stop stack'}
+      <header className="page-header page-header-compact collection-header">
+        <div className="page-header-copy">
+          <h1 className="page-title">{collection.name}</h1>
+          {collection.description && <p className="page-meta">{collection.description}</p>}
+          <div className="collection-meta">
+            <span><Layers size={15} aria-hidden />{members.length} {members.length === 1 ? 'tool' : 'tools'}</span>
+            {!!members.length && <span className={running ? 'is-running' : undefined}>
+              <Activity size={15} aria-hidden />{running} running{starting ? ` · ${starting} starting` : ''}
+            </span>}
+            {collection.designProfileId && (profile ?
+              <Link to={`/design/${encodeURIComponent(profile.id)}`}><Palette size={15} aria-hidden />{profile.name}</Link> :
+              <span>Missing design profile</span>)}
+            {collection.origin === 'agent' && <span><Bot size={15} aria-hidden />From agent</span>}
+          </div>
+        </div>
+        <div className="collection-actions">
+          <button className="btn btn-quiet" disabled={!!stackBusy} onClick={() => setEditing(true)}>
+            <SlidersHorizontal size={15} aria-hidden />Edit collection
           </button>
-        ) : null}
-        {members.length > 0 ? (
-          <span className="collection-running-count">
-            {runningCount}/{members.length} running
-          </span>
-        ) : null}
-        <button
-          type="button"
-          className="btn btn-quiet btn-sm"
-          onClick={() => setEditing((v) => !v)}
-        >
-          {editing ? 'Done' : 'Manage members'}
-        </button>
-        <button
-          type="button"
-          className="btn btn-danger btn-sm"
-          onClick={async () => {
-            const confirmed = await confirm({
-              title: `Delete collection “${collection.name}”?`,
-              message: 'Tools stay in the library.',
-              confirmLabel: 'Delete collection',
-              cancelLabel: 'Keep collection',
-              danger: true,
-            })
-            if (!confirmed) return
-            try {
-              await deleteCollection(collection.id)
-              navigate('/')
-            } catch (err) {
-              setStackSummary(`Could not delete the collection. ${errorText(err)}`)
-            }
-          }}
-        >
-          Delete collection
-        </button>
-      </div>
-      {stackSummary ? <p className="collection-stack-summary">{stackSummary}</p> : null}
-
-      {members.length > 0 ? (
-        <section className="stack-contract">
-          <label className="filter-tag-row">
-            <input
-              type="checkbox"
-              checked={collection.stack?.ordered === true}
-              onChange={(event) => {
-                const ordered = event.target.checked
-                const steps = collection.stack?.steps || []
-                void saveCollection({
-                  ...collection,
-                  stack: { ordered, steps },
-                })
-              }}
-            />
-            <span>Start in order</span>
-          </label>
-          <p className="field-hint">
-            Each tool finishes its port check before the next command starts. A missing env key
-            stops the rest. Saving this adopts the collection if an agent created it.
-          </p>
-          {collection.stack?.ordered
-            ? collection.toolIds.map((toolId) => {
-                const tool = tools.find((item) => item.id === toolId)
-                if (!tool) return null
-                const keys =
-                  collection.stack?.steps
-                    .find((step) => step.toolId === toolId)
-                    ?.requireEnvKeys?.join(', ') || ''
-                return (
-                  <EnvKeyField
-                    key={toolId}
-                    toolId={toolId}
-                    toolName={tool.name}
-                    keys={keys}
-                    collection={collection}
-                    saveCollection={saveCollection}
-                  />
-                )
-              })
-            : null}
-        </section>
-      ) : null}
-
-      {editing ? (
-        <section className="panel">
-          <div className="panel-header">
-            <h2 className="panel-title">Members ({members.length})</h2>
+          {running + starting > 0 && (
+            <button className="btn btn-quiet" disabled={!!stackBusy} onClick={() => void runStackAction('stop')}>
+              <Square size={13} aria-hidden />{stackBusy === 'stop' ? 'Stopping…' : 'Stop stack'}
+            </button>
+          )}
+          {members.length > running + starting && (
+            <button className="btn btn-primary" disabled={!!stackBusy} onClick={() => void runStackAction('start')}>
+              <Play size={15} aria-hidden />{stackBusy === 'start' ? 'Starting…' : ordered ? 'Start in order' : 'Start stack'}
+            </button>
+          )}
+          <OverflowMenu label="Collection actions" size="md" items={[
+            { id: 'add', label: 'Add tool to library', onSelect: () => navigate('/tools/new') },
+            { id: 'delete', label: 'Delete collection', disabled: !!stackBusy, danger: true, onSelect: () => void remove() },
+          ]} />
+        </div>
+      </header>
+      {ordered && !!members.length && (
+        <div className="launch-sequence">
+          <ListOrdered size={16} aria-hidden /> Launch order
+          {members.map((tool, index) => (
+            <span key={tool.id}>
+              {!!index && <ArrowRight size={14} aria-hidden />}
+              <Link to={`/tools/${encodeURIComponent(tool.id)}`}>{tool.name}</Link>
+            </span>
+          ))}
+        </div>
+      )}
+      {summary && (
+        <div className={`collection-summary${summary.failed ? ' warning-card' : ''}`} role={summary.failed ? 'alert' : 'status'}>
+          {summary.text}
+          <button className="btn btn-quiet btn-icon btn-sm" aria-label="Dismiss result" onClick={() => setSummary(null)}><X size={15} aria-hidden /></button>
+        </div>
+      )}
+      {editing && <CollectionEditor collection={collection} onClose={() => setEditing(false)} onSaved={() => {
+        setEditing(false)
+        setSummary(null)
+      }} />}
+      {members.length ? <LibraryPage mode="collection" /> : (
+        <div className="empty-state">
+          <div>
+            <Layers size={32} aria-hidden />
+            <h2>No tools in this collection</h2>
+            <p>Group tools you use together and launch them in one step.</p>
+            {tools.length ? <button className="btn btn-primary" onClick={() => setEditing(true)}>Choose tools</button>
+              : <Link className="btn btn-primary" to="/tools/new">Add a tool to your library</Link>}
           </div>
-          <div className="panel-body stack">
-            {designProfiles.length > 0 || collection.designProfileId ? (
-              <label className="field">
-                <span className="field-label">Design profile</span>
-                <select
-                  className="field-input"
-                  value={collection.designProfileId || ''}
-                  onChange={(e) =>
-                    void saveCollection({
-                      ...collection,
-                      designProfileId: e.target.value || undefined,
-                    })
-                  }
-                >
-                  <option value="">Default profile</option>
-                  {designProfiles.map((profile) => (
-                    <option key={profile.id} value={profile.id}>
-                      {profile.name}
-                      {profile.isDefault ? ' (default)' : ''}
-                    </option>
-                  ))}
-                  {collection.designProfileId &&
-                  !designProfiles.some((p) => p.id === collection.designProfileId) ? (
-                    // Bound profile was deleted — show the dangling binding
-                    // instead of silently pretending "Default profile".
-                    <option value={collection.designProfileId}>(missing profile)</option>
-                  ) : null}
-                </select>
-                <span className="field-hint">
-                  Agents building for tools in this collection use this brand profile.
-                </span>
-              </label>
-            ) : null}
-            {tools.map((tool) => {
-              const checked = collection.toolIds.includes(tool.id)
-              return (
-                <label key={tool.id} className="filter-tag-row">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => void toggleMember(tool.id)}
-                  />
-                  <span>{tool.name}</span>
-                </label>
-              )
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {/* Keyed so search and filters never carry over between collections. */}
-      <LibraryPage key={collectionId} mode="collection" />
+        </div>
+      )}
     </>
   )
 }

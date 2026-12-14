@@ -15,7 +15,7 @@ function formatDuration(ms?: number): string {
   return `${hr}h ${min % 60}m`
 }
 
-function outcomeLabel(outcome: ReceiptOutcome): string {
+export function outcomeLabel(outcome: ReceiptOutcome): string {
   switch (outcome) {
     case 'starting':
       return 'Starting'

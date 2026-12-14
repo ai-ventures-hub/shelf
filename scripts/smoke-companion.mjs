@@ -243,8 +243,9 @@ async function live(iface) {
       decisions.push({ id, by: device.name, accepted: true })
       return { outcome: 'saved', message: 'Saved.' }
     },
-    rejectDraft: (id, device) => {
+    rejectDraft: (id, updatedAt, device) => {
       const at = drafts.findIndex((d) => d.id === id)
+      if (updatedAt && drafts[at]?.updatedAt !== updatedAt) throw new Error('Draft changed')
       if (at >= 0) drafts.splice(at, 1)
       decisions.push({ id, by: device.name, accepted: false })
       return { outcome: 'rejected', message: 'Rejected. Nothing was saved.' }
@@ -372,7 +373,9 @@ async function live(iface) {
   const accepted = await request('POST', '/api/drafts/d1/accept', { token, body: { updatedAt: '2026-10-29T00:00:00.000Z' } })
   assert.equal(accepted.status, 200, JSON.stringify(accepted.body))
   assert.equal(accepted.body.outcome, 'saved')
-  const rejected = await request('POST', '/api/drafts/d2/reject', { token })
+  const oldReject = await request('POST', '/api/drafts/d2/reject', { token, body: { updatedAt: 'stale' } })
+  assert.equal(oldReject.status, 409)
+  const rejected = await request('POST', '/api/drafts/d2/reject', { token, body: { updatedAt: listed.body[1].updatedAt } })
   assert.equal(rejected.body.outcome, 'rejected')
   assert.equal((await request('POST', '/api/drafts/d1/accept', { token, body: {} })).status, 404, 'a decided draft is gone')
   assert.deepEqual(decisions.map((d) => `${d.id}:${d.accepted ? 'accept' : 'reject'}:${d.by}`), ['d1:accept:Smoke iPhone', 'd2:reject:Smoke iPhone'], 'the host saw who decided')

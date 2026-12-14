@@ -171,7 +171,7 @@ function ProjectContextEditor({ id }: { id: string }) {
     )
   return (
     <>
-      <ToolPageHeader id={id} name={tool.name} description="Keep project context and prepare your next agent handoff." runId={runId} />
+      <ToolPageHeader tool={tool} description="Keep project context and prepare your next agent handoff." runId={runId} />
       {error && (
         <p className="form-error" role="alert">
           {error}

@@ -1,3 +1,5 @@
+import { ShieldCheck, Smartphone, TabletSmartphone } from 'lucide-react'
+import { SettingSwitch } from './SettingSwitch'
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { useConfirm } from './feedback/ConfirmDialog'
@@ -80,8 +82,10 @@ export function CompanionSettings() {
     <div className="settings-group" aria-label="Companion settings">
       <section className="panel">
         <div className="panel-header">
-          <h2 className="panel-title">Companion</h2>
-          {status?.running ? <span className="muted mono" style={{ fontSize: '.8rem' }}>On · {status.url}</span> : null}
+          <h2 className="panel-title"><Smartphone size={17} aria-hidden /> Companion</h2>
+          {status && <span className="status-pill" data-tone={status.running ? 'success' : status.enabled ? 'warning' : 'neutral'}>
+            {status.running ? 'Running' : status.enabled ? 'Unavailable' : 'Off'}
+          </span>}
         </div>
         <div className="panel-body stack">
           {status?.certificateWarning ? (
@@ -105,92 +109,66 @@ export function CompanionSettings() {
               </button>
             </div>
           ) : null}
-          <p style={{ margin: 0, color: 'var(--muted)' }}>
-            See, start, stop, and read the logs of your tools from your phone. Shelf serves a small
-            web app on this Mac over your own network — <strong>Tailscale is the recommended way</strong> to
-            reach it away from home. There is no Shelf relay and no account: a phone can only connect if
-            your network can already reach this Mac and you paired it here.
-          </p>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={prefs.companionEnabled}
-              onChange={(e) => void updatePrefs({ companionEnabled: e.target.checked })}
-            />
-            Turn Companion on
-          </label>
+          <SettingSwitch label="Turn Companion on"
+            hint="Paired phones can start and stop tools and read their logs over your network. They need a connection to this Mac."
+            checked={prefs.companionEnabled}
+            onChange={(companionEnabled) => void updatePrefs({ companionEnabled })} />
+          {status?.running && <code className="mono">{status.url}</code>}
           {status?.enabled && status.error ? (
             <div className="warning-card" role="alert">
               <strong>Companion is not running.</strong> {status.error}
             </div>
           ) : null}
-          <label className="field">
-            <span className="field-label">Listen on</span>
-            <select
-              className="field-input"
-              value={bindKnown ? bindChoice : ''}
-              onChange={(e) => void updatePrefs({ companionBindAddress: e.target.value || TAILSCALE })}
-            >
-              <option value={TAILSCALE}>
-                Tailscale{status?.tailscaleDetected ? ' (recommended)' : ' (not detected right now)'}
-              </option>
-              {interfaces.filter((item) => !item.tailscale).map((item) => (
-                <option key={item.address} value={item.address}>
-                  {item.name} · {item.address} (this network only)
+          <div className="companion-network">
+            <label className="field">
+              <span className="field-label">Listen on</span>
+              <select
+                className="field-input"
+                value={bindKnown ? bindChoice : ''}
+                onChange={(e) => void updatePrefs({ companionBindAddress: e.target.value || TAILSCALE })}
+              >
+                <option value={TAILSCALE}>
+                  Tailscale{status?.tailscaleDetected ? ' (recommended)' : ' (not detected right now)'}
                 </option>
-              ))}
-              {!bindKnown ? <option value="">{bindChoice} (not on this Mac right now)</option> : null}
-            </select>
-            <p className="field-hint">
-              Never loopback, never every interface. Tailscale gives the Mac a stable private address
-              your phone can reach anywhere; a Wi-Fi address works only while both are on that network.
-            </p>
-          </label>
-          <label className="field">
-            <span className="field-label">Port</span>
-            <input
-              className="field-input"
-              inputMode="numeric"
-              value={portDraft}
-              onChange={(e) => setPortDraft(e.target.value)}
-              onBlur={() => void commitPort()}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void commitPort() } }}
-              style={{ maxWidth: '10rem' }}
-            />
-          </label>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={prefs.companionKeepAwake}
-              onChange={(e) => void updatePrefs({ companionKeepAwake: e.target.checked })}
-            />
-            Stay awake while a phone is connected
-            {status?.keepAwakeActive ? <span className="muted" style={{ marginLeft: '.5rem', fontSize: '.8rem' }}>· awake now</span> : null}
-          </label>
-          <p className="field-hint" style={{ margin: 0 }}>
-            A sleeping Mac cannot be reached, even over Tailscale. This holds off app sleep while a paired
-            phone has the Companion open, and lets go a minute after it closes.
+                {interfaces.filter((item) => !item.tailscale).map((item) => (
+                  <option key={item.address} value={item.address}>
+                    {item.name} · {item.address} (this network only)
+                  </option>
+                ))}
+                {!bindKnown ? <option value="">{bindChoice} (not on this Mac right now)</option> : null}
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Port</span>
+              <input
+                className="field-input"
+                inputMode="numeric"
+                value={portDraft}
+                onChange={(e) => setPortDraft(e.target.value)}
+                onBlur={() => void commitPort()}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void commitPort() } }}
+                style={{ maxWidth: '10rem' }}
+              />
+            </label>
+          </div>
+          <p className="field-hint">
+            Use Tailscale for access away from home. A Wi-Fi address works only when both devices use that network.
           </p>
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={prefs.companionNotifications}
-              onChange={(e) => void updatePrefs({ companionNotifications: e.target.checked })}
-            />
-            Send alerts to paired phones
-          </label>
-          <p className="field-hint" style={{ margin: 0 }}>
-            An alert when an agent is waiting for you to accept a tool, or when a tool stops unexpectedly.
-            Each phone turns it on under More. Alerts travel through the phone&apos;s push service (Apple&apos;s for
-            an iPhone), encrypted so only the phone can read them. That is a request from this Mac to the
-            internet, made only while this is on.
-          </p>
+          <SettingSwitch label="Stay awake while a phone is connected"
+            hint="A sleeping Mac is unreachable. Shelf allows sleep again a minute after the last phone disconnects."
+            checked={prefs.companionKeepAwake}
+            onChange={(companionKeepAwake) => void updatePrefs({ companionKeepAwake })} />
+          {status?.keepAwakeActive && <span className="field-hint">Keeping this Mac awake</span>}
+          <SettingSwitch label="Send alerts to paired phones"
+            hint="Get notified about pending tools and unexpected stops. Enable alerts under More on each phone. Shelf sends encrypted alerts over the internet through the phone’s push service."
+            checked={prefs.companionNotifications}
+            onChange={(companionNotifications) => void updatePrefs({ companionNotifications })} />
         </div>
       </section>
 
       <section className="panel">
         <div className="panel-header">
-          <h2 className="panel-title">Paired devices</h2>
+          <h2 className="panel-title"><TabletSmartphone size={17} aria-hidden /> Paired devices</h2>
           <button
             type="button"
             className="btn btn-primary btn-sm"
@@ -201,7 +179,7 @@ export function CompanionSettings() {
           </button>
         </div>
         <div className="panel-body stack">
-          {!status?.running ? (
+          {status && !status.running ? (
             <p style={{ margin: 0, color: 'var(--muted)' }}>Turn Companion on to pair a phone.</p>
           ) : null}
           {status?.pairing ? (
@@ -231,7 +209,7 @@ export function CompanionSettings() {
               </div>
             </div>
           ) : null}
-          {status && status.devices.length === 0 && !status.pairing ? (
+          {status?.running && status.devices.length === 0 && !status.pairing ? (
             <p style={{ margin: 0, color: 'var(--muted)' }}>No phones are paired yet.</p>
           ) : null}
           {status && status.devices.length > 0 ? (
@@ -286,7 +264,7 @@ export function CompanionSettings() {
 
       <section className="panel">
         <div className="panel-header">
-          <h2 className="panel-title">Trust on your phone</h2>
+          <h2 className="panel-title"><ShieldCheck size={17} aria-hidden /> Trust on your phone</h2>
         </div>
         <div className="panel-body stack">
           <p style={{ margin: 0, color: 'var(--muted)' }}>

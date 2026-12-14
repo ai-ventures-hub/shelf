@@ -1,3 +1,7 @@
+import { Check, ChevronLeft, Copy, FolderInput, Star } from 'lucide-react'
+import { OverflowMenu } from '../components/OverflowMenu'
+import { notify } from '../components/feedback/Toasts'
+import { errorText } from '../lib/errorText'
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges'
 /**
  * Design profile editor. Auto-saves a local draft (name/tokens/modes/
@@ -8,7 +12,7 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges'
  * watcher re-syncs the moment the editor is clean again).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AssetsSection } from '../components/design/AssetsSection'
 import {
   ColorTokensSection,
@@ -41,6 +45,7 @@ interface Draft {
 
 type SaveState = 'idle' | 'pending' | 'saved' | 'error'
 
+const sections = ['Colors', 'Typography', 'Dimensions', 'Direction', 'Assets', 'JSON'] as const
 const SAVE_DEBOUNCE_MS = 500
 
 function serialize(draft: Draft): string {
@@ -56,6 +61,8 @@ export function DesignProfilePage() {
   const {
     profiles,
     loading,
+    error: readError,
+    refresh,
     saveProfile,
     deleteProfile,
     setDefaultProfile,
@@ -69,9 +76,12 @@ export function DesignProfilePage() {
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [saveError, setSaveError] = useState<string | null>(null)
   const [editTarget, setEditTarget] = useState<ColorEditTarget>('base')
-  // Start the preview in the app's own theme so it never contradicts what the
-  // user just saw (a light starter palette under a "Dark" toggle reads broken).
-  const [previewMode, setPreviewMode] = useState<'light' | 'dark'>(resolvedTheme)
+  const [params] = useSearchParams()
+  const initialMode = params.get('preview')
+  const [previewMode, setPreviewMode] = useState<'light' | 'dark'>(
+    initialMode === 'light' || initialMode === 'dark' ? initialMode : resolvedTheme,
+  )
+  const galleryPath = previewMode === 'dark' ? '/design?preview=dark' : '/design'
   const [addColorOpen, setAddColorOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   // Bumped only by asset operations. Thumbnails and preview fonts key off
@@ -81,12 +91,13 @@ export function DesignProfilePage() {
   const [assetEpoch, setAssetEpoch] = useState(0)
   const [briefCopied, setBriefCopied] = useState(false)
   const [assetBusy, setAssetBusy] = useState(false)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [section, setSection] = useState<typeof sections[number]>('Colors')
+  const [deleting, setDeleting] = useState(false)
   const [jsonText, setJsonText] = useState('')
   const [jsonDirty, setJsonDirty] = useState(false)
   const [jsonError, setJsonError] = useState<string | null>(null)
 
-  const guard = useUnsavedChanges(jsonDirty || saveState === 'error', saveState === 'pending' || assetBusy)
+  const guard = useUnsavedChanges(jsonDirty || saveState === 'error', saveState === 'pending' || assetBusy || deleting)
   const lastSavedRef = useRef('')
   const lastSavedNameRef = useRef('')
   const adoptedIdRef = useRef('')
@@ -116,7 +127,13 @@ export function DesignProfilePage() {
   // save for A is flushed by the [persist]-cleanup effect (old closure, old
   // id) before this adopts B.
   useEffect(() => {
-    if (profile && profile.id !== adoptedIdRef.current) adoptProfile()
+    if (profile && profile.id !== adoptedIdRef.current) {
+      setSection('Colors')
+      setEditTarget('base')
+      setSaveState('idle')
+      setJsonDirty(false)
+      adoptProfile()
+    }
   }, [profile, adoptProfile])
 
   // External reconciliation: adopt refreshed data only while clean.
@@ -129,6 +146,7 @@ export function DesignProfilePage() {
   const persist = useCallback(
     async (toSave: Draft) => {
       if (!id) return
+      setSaveState('pending')
       // Never send an empty name — the store rejects it; keep the last good one.
       const name = toSave.name.trim() || lastSavedNameRef.current
       try {
@@ -139,11 +157,12 @@ export function DesignProfilePage() {
           modes: toSave.modes,
           direction: toSave.direction,
         })
+        if (adoptedIdRef.current !== id) return
         lastSavedRef.current = serialize(toSave)
         lastSavedNameRef.current = saved.name
         adoptedUpdatedAtRef.current = saved.updatedAt
         // Newer edits may already be pending — don't claim "Saved" over them.
-        if (timerRef.current === null) {
+        if (timerRef.current === null && draftRef.current && serialize(draftRef.current) === lastSavedRef.current) {
           setSaveState('saved')
           window.setTimeout(() => {
             setSaveState((cur) => (cur === 'saved' ? 'idle' : cur))
@@ -162,6 +181,7 @@ export function DesignProfilePage() {
       setDraft((cur) => {
         if (!cur) return cur
         const next = { ...cur, ...patch }
+        if (serialize(next) === serialize(cur)) return cur
         setSaveState('pending')
         setSaveError(null)
         if (timerRef.current !== null) window.clearTimeout(timerRef.current)
@@ -195,19 +215,23 @@ export function DesignProfilePage() {
     }
   }, [jsonDirty, draft])
 
+  const readWarning = readError && <div role="alert" className="warning-card">
+    {readError} <button className="btn btn-sm" onClick={() => void refresh()}>Retry</button>
+  </div>
+  if (readWarning && !profile) return readWarning
   if (!loading && !profile) {
     return (
       <div className="empty-state">
         <div>
           <h2>Profile not found</h2>
-          <Link className="btn btn-primary" to="/design">
+          <Link className="btn btn-primary" to={galleryPath}>
             Back to Design
           </Link>
         </div>
       </div>
     )
   }
-  if (!profile || !draft) return null
+  if (!profile || !draft || profile.id !== adoptedIdRef.current) return <p role="status">Loading profile…</p>
 
   const mode = editTarget === 'base' ? null : editTarget
 
@@ -240,9 +264,10 @@ export function DesignProfilePage() {
     const exists = leavesOf(draft.tokens, 'color').some(
       (leaf) => leaf.path === `color.${name}`,
     )
-    if (name && !exists) {
-      updateDraft({ tokens: setToken(draft.tokens, `color.${name}`, '#888888', 'color') })
+    if (!name || exists) {
+      throw new Error(exists ? 'This color already exists.' : 'Use letters or numbers in the color name.')
     }
+    updateDraft({ tokens: setToken(draft.tokens, `color.${name}`, '#888888', 'color') })
     setAddColorOpen(false)
   }
 
@@ -264,13 +289,12 @@ export function DesignProfilePage() {
     if (!id) return
     try {
       const brief = await window.shelf.designBrief(id)
-      if (!brief) return
+      if (!brief) throw new Error('The saved profile is unavailable.')
       await navigator.clipboard.writeText(brief)
       setBriefCopied(true)
       window.setTimeout(() => setBriefCopied(false), 2000)
     } catch (err) {
-      setSaveState('error')
-      setSaveError(err instanceof Error ? err.message : String(err))
+      notify(errorText(err), { tone: 'error' })
     }
   }
 
@@ -279,8 +303,7 @@ export function DesignProfilePage() {
     try {
       await setDefaultProfile(profile.id)
     } catch (err) {
-      setSaveState('error')
-      setSaveError(err instanceof Error ? err.message : String(err))
+      notify(errorText(err), { tone: 'error' })
     }
   }
 
@@ -298,10 +321,17 @@ export function DesignProfilePage() {
       danger: true,
     })
     if (!confirmed) return
-    await deleteProfile(profile.id)
-    if (successor) await setDefaultProfile(successor.id)
-    guard.allowNavigation()
-    navigate('/design')
+    setDeleting(true)
+    try {
+      await deleteProfile(profile.id)
+      if (successor) await setDefaultProfile(successor.id)
+      guard.allowNavigation()
+      navigate(galleryPath)
+    } catch (err) {
+      notify(errorText(err), { tone: 'error' })
+    } finally {
+      setDeleting(false)
+    }
   }
 
   async function runAssetOp(op: () => Promise<unknown>) {
@@ -312,10 +342,7 @@ export function DesignProfilePage() {
       // epoch is what tells thumbnails and preview fonts to re-read them.
       setAssetEpoch((epoch) => epoch + 1)
     } catch (err) {
-      // Surface through the same banner as save failures — a silently
-      // missing asset reads as "the drop did nothing".
-      setSaveState('error')
-      setSaveError(err instanceof Error ? err.message : String(err))
+      notify(errorText(err), { tone: 'error' })
     } finally {
       setAssetBusy(false)
     }
@@ -375,75 +402,60 @@ export function DesignProfilePage() {
     updateDraft({ tokens })
   }
 
+  const pending = saveState === 'pending' || assetBusy || deleting
+  const active = !isDeveloper && section === 'JSON' ? 'Colors' : section
   return (
-    <>
+    <div className="profile-editor">
       {guard.prompt}
-      <header className="page-header-compact design-editor-header">
-        {/* The editable name is the visual title; this heading names the page
-            for screen readers, the window title, and route focus. */}
+      <Link className="tool-breadcrumb" to={galleryPath}><ChevronLeft size={14} aria-hidden /> Design profiles</Link>
+      {readWarning}
+      <header className="design-editor-header">
         <h1 className="sr-only">{draft.name.trim() || 'Design profile'}</h1>
-        <Link className="btn btn-quiet btn-sm" to="/design" title="Back to Design">
-          ← Design
-        </Link>
-        <input
-          className="design-name-input"
-          value={draft.name}
-          aria-label="Profile name"
-          placeholder="Profile name"
-          onChange={(e) => updateDraft({ name: e.target.value })}
-          onBlur={() => {
-            if (!draft.name.trim()) updateDraft({ name: lastSavedNameRef.current })
-          }}
-        />
-        {/* Visual-only indicator — announcing every debounce cycle would be
-            screen-reader noise; failures use the role=alert banner below. */}
-        <span
-          className={`design-saved is-${!draft.name.trim() ? 'error' : saveState}`}
-        >
-          {!draft.name.trim()
-            ? 'Name required'
-            : saveState === 'pending'
-              ? 'Saving…'
-              : saveState === 'saved'
-                ? 'Saved ✓'
-                : ''}
-        </span>
-        {profile.isDefault ? (
-          <span className="tag-chip" title="Agents resolve this profile by default">
-            Default
-          </span>
-        ) : (
-          <button
-            type="button"
-            className="btn btn-quiet btn-sm"
-            onClick={() => void makeDefault()}
-          >
-            Make default
+        <div className="design-identity">
+          <input
+            className="design-name-input"
+            value={draft.name}
+            aria-label="Profile name"
+            placeholder="Profile name"
+            disabled={deleting}
+            onChange={(e) => updateDraft({ name: e.target.value })}
+            onBlur={() => {
+              if (!draft.name.trim()) updateDraft({ name: lastSavedNameRef.current })
+            }}
+          />
+          <div>
+            {profile.isDefault && <span className="profile-default"><Star size={12} fill="currentColor" aria-hidden /> Default</span>}
+            <span className="design-saved" data-state={saveState}>
+              {!draft.name.trim() ? 'Name required' : jsonDirty ? 'Unapplied JSON' : saveState === 'pending' ? 'Saving…'
+                : saveState === 'error' ? 'Unsaved changes' : saveState === 'saved' ? 'Saved' : 'Autosave on'}
+            </span>
+          </div>
+        </div>
+        <div className="design-actions">
+          <button className="btn btn-quiet" disabled={jsonDirty || deleting} onClick={() => setImportOpen(true)}>
+            <FolderInput size={15} aria-hidden /> Import from project
           </button>
-        )}
-        <button
-          type="button"
-          className="btn btn-quiet btn-sm"
-          title="Read design tokens this project already declares (CSS variables, Tailwind config)"
-          onClick={() => setImportOpen(true)}
-        >
-          Import from project
-        </button>
-        <button type="button" className="btn btn-quiet btn-sm" onClick={() => void copyBrief()}>
-          {briefCopied ? 'Copied ✓' : 'Copy brand brief'}
-        </button>
-        <button
-          type="button"
-          className="btn btn-danger btn-sm"
-          onClick={() => void handleDelete()}
-        >
-          Delete
-        </button>
+          <button className="btn btn-primary" disabled={pending || jsonDirty || saveState === 'error'}
+            onClick={() => void copyBrief()}>
+            {briefCopied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
+            {briefCopied ? 'Copied' : 'Copy brand brief'}
+          </button>
+          <OverflowMenu label="Profile actions" items={[
+            ...(!profile.isDefault ? [{ id: 'default', label: 'Make default', disabled: pending || jsonDirty || saveState === 'error', onSelect: () => void makeDefault() }] : []),
+            { id: 'delete', label: 'Delete profile', danger: true, disabled: pending, onSelect: () => void handleDelete() },
+          ]} />
+        </div>
       </header>
+      <div className="section-switch" role="group" aria-label="Profile sections">
+        {sections.filter((name) => isDeveloper || name !== 'JSON').map((name) => (
+          <button key={name} aria-pressed={name === active} disabled={jsonDirty && name !== 'JSON'}
+            onClick={() => setSection(name)}>{name}</button>
+        ))}
+      </div>
 
       {saveState === 'error' && saveError ? (
         <div className="warning-card" role="alert">
-          Could not save: {saveError}{' '}
+          Could not save this profile. {saveError}{' '}
           <button
             type="button"
             className="btn btn-quiet btn-sm"
@@ -456,7 +468,7 @@ export function DesignProfilePage() {
 
       <div className="design-editor">
         <div className="design-editor-main stack">
-          <ColorTokensSection
+          {active === 'Colors' && <ColorTokensSection
             tokens={draft.tokens}
             modes={draft.modes}
             editTarget={editTarget}
@@ -468,9 +480,9 @@ export function DesignProfilePage() {
             onChangeToken={changeToken}
             onClearOverride={clearOverride}
             onAddColor={() => setAddColorOpen(true)}
-          />
+          />}
 
-          <section className="panel">
+          {active === 'Typography' && <section className="panel">
             <header className="panel-header">
               <h2 className="panel-title">Typography</h2>
             </header>
@@ -515,16 +527,15 @@ export function DesignProfilePage() {
                   )
                 })}
                 <p className="field-hint span-2" style={{ margin: 0 }}>
-                  Fonts preview only if installed on this Mac — agents receive the family
-                  names either way.
+                  The preview uses imported or installed fonts. Your brief includes the font names.
                 </p>
               </div>
             </div>
-          </section>
+          </section>}
 
-          <section className="panel">
+          {active === 'Dimensions' && <section className="panel">
             <header className="panel-header">
-              <h2 className="panel-title">Dimension</h2>
+              <h2 className="panel-title">Dimensions</h2>
             </header>
             <div className="panel-body">
               {dimensionLeaves.length === 0 ? (
@@ -561,9 +572,9 @@ export function DesignProfilePage() {
                 ))}
               </div>
             </div>
-          </section>
+          </section>}
 
-          <section className="panel">
+          {active === 'Direction' && <section className="panel">
             <header className="panel-header">
               <h2 className="panel-title">Direction</h2>
             </header>
@@ -576,12 +587,12 @@ export function DesignProfilePage() {
                 onChange={(e) => updateDraft({ direction: e.target.value })}
               />
               <p className="field-hint" style={{ margin: 0 }}>
-                Voice, personality, do/don't — markdown, pasted verbatim into agent briefs.
+                Describe the voice and style to use. Shelf includes this Markdown in the agent brief.
               </p>
             </div>
-          </section>
+          </section>}
 
-          <AssetsSection
+          {active === 'Assets' && <AssetsSection
             assets={profile.assets}
             refreshKey={String(assetEpoch)}
             busy={assetBusy}
@@ -614,48 +625,42 @@ export function DesignProfilePage() {
                 }),
               )
             }
-          />
+          />}
 
-          {isDeveloper ? (
-            <section className="form-advanced">
-              <button
-                type="button"
-                className="form-advanced-toggle"
-                aria-expanded={advancedOpen}
-                onClick={() => setAdvancedOpen((v) => !v)}
-              >
-                <span>Advanced — raw tokens (DTCG JSON)</span>
-              </button>
-              {advancedOpen ? (
-                <div className="stack" style={{ marginTop: '0.75rem' }}>
-                  <textarea
-                    className="field-textarea design-json"
-                    value={jsonText}
-                    spellCheck={false}
-                    aria-label="Raw tokens JSON"
-                    onChange={(e) => {
-                      setJsonText(e.target.value)
-                      setJsonDirty(true)
-                    }}
-                  />
-                  {jsonError ? (
-                    <p className="field-hint" style={{ margin: 0, color: 'var(--danger)' }}>
-                      {jsonError}
-                    </p>
-                  ) : null}
-                  <div className="action-row" style={{ margin: 0 }}>
-                    <button type="button" className="btn btn-quiet btn-sm" onClick={applyJson}>
-                      Apply JSON
-                    </button>
-                    <p className="field-hint" style={{ margin: 0 }}>
-                      Paste Style Dictionary / Figma token exports. Applies only when valid —
-                      raw text never auto-saves.
-                    </p>
-                  </div>
+          {active === 'JSON' && (
+            <section className="panel">
+              <header className="panel-header"><h2 className="panel-title">Raw tokens (DTCG JSON)</h2></header>
+              <div className="panel-body stack">
+                <textarea
+                  className="field-textarea design-json"
+                  value={jsonText}
+                  spellCheck={false}
+                  aria-label="Raw tokens JSON"
+                  onChange={(e) => {
+                    setJsonText(e.target.value)
+                    setJsonDirty(true)
+                  }}
+                />
+                {jsonError ? (
+                  <p className="field-hint" style={{ margin: 0, color: 'var(--danger)' }}>
+                    {jsonError}
+                  </p>
+                ) : null}
+                <div className="action-row">
+                  <button type="button" className="btn btn-quiet btn-sm" onClick={applyJson}>
+                    Apply JSON
+                  </button>
+                  <button className="btn btn-quiet btn-sm" disabled={!jsonDirty} onClick={() => setJsonDirty(false)}>
+                    Discard edits
+                  </button>
+                  <p className="field-hint" style={{ margin: 0 }}>
+                    Paste Style Dictionary / Figma token exports. Applies only when valid —
+                    raw text never auto-saves.
+                  </p>
                 </div>
-              ) : null}
+              </div>
             </section>
-          ) : null}
+          )}
         </div>
 
         <DesignPreview
@@ -684,6 +689,6 @@ export function DesignProfilePage() {
         onCancel={() => setAddColorOpen(false)}
         onConfirm={addColor}
       />
-    </>
+    </div>
   )
 }

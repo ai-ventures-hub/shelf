@@ -1,6 +1,7 @@
-import { Plus } from 'lucide-react'
+import { ArrowUpDown, Grid2X2, Grid3X3, List, Plus, SlidersHorizontal } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { LibrarySearch } from '../components/LibrarySearch'
 import { AgentReadyChecklist } from '../components/AgentReadyChecklist'
 import { AddToolButton } from '../components/StudioShell'
 import { OverflowMenu } from '../components/OverflowMenu'
@@ -24,6 +25,12 @@ import { usePrefs } from '../hooks/usePrefs'
 import { useReceipts } from '../hooks/useReceipts'
 import { useUiMode } from '../hooks/useUiMode'
 import type { Tool, ToolStatus } from '../types'
+
+const libraryViews = [
+  { value: 'grid', label: 'Grid', icon: Grid2X2 },
+  { value: 'list', label: 'List', icon: List },
+  { value: 'compact', label: 'Compact', icon: Grid3X3 },
+] as const
 
 export type LibraryMode =
   | 'all'
@@ -124,7 +131,6 @@ export function LibraryPage({
   const [statusFilter, setStatusFilter] = useState<ToolStatus | 'all'>(
     (searchParams.get('status') as ToolStatus | 'all') || 'all',
   )
-  const searchRef = useRef<HTMLInputElement>(null)
   const filterRef = useRef<HTMLDivElement>(null)
   const filterButtonRef = useRef<HTMLButtonElement>(null)
   const filterPopoverRef = useRef<HTMLDivElement>(null)
@@ -158,14 +164,6 @@ export function LibraryPage({
       setTagFilter([tag])
     }
   }, [mode, tag])
-
-  useEffect(() => {
-    if (!window.shelf) return
-    return window.shelf.onFocusSearch(() => {
-      searchRef.current?.focus()
-      searchRef.current?.select()
-    })
-  }, [])
 
   useEffect(() => {
     if (!filterOpen) return
@@ -266,11 +264,9 @@ export function LibraryPage({
         ? 'Running'
         : mode === 'recent'
           ? 'Recent'
-          : mode === 'collection'
-            ? collection?.name || 'Collection'
-            : mode === 'tag'
-              ? `Tag · ${tag}`
-              : 'Library'
+          : mode === 'tag'
+            ? `Tag · ${tag}`
+            : 'Library'
 
   const activeFilters: { key: string; label: string; clear: () => void }[] = []
   for (const t of tagFilter) {
@@ -298,7 +294,7 @@ export function LibraryPage({
   }, [query, tagFilter, statusFilter, setSearchParams])
 
   const emptyBecauseFilters =
-    tools.length > 0 && filtered.length === 0
+    filtered.length === 0 && (Boolean(query.trim()) || activeFilters.length > 0)
   // The library could not be read: show the error alone, never the welcome.
   // A recovery notice is not a failed read; an empty library still welcomes.
   const loadFailed = !loading && libraryReadFailed && tools.length === 0
@@ -313,7 +309,7 @@ export function LibraryPage({
     : mode === 'favorites'
       ? {
           title: 'No favorites yet',
-          lede: 'Mark a tool as favorite from its detail page to pin it here.',
+          lede: 'Mark a tool as a favorite on its card or details page to pin it here.',
         }
       : mode === 'running'
         ? {
@@ -325,24 +321,18 @@ export function LibraryPage({
               title: 'No recent launches',
               lede: 'Tools you launch will appear here by last-run time.',
             }
-          : mode === 'collection'
-            ? {
-                title: 'No tools in this collection',
-                lede: 'Open a tool and add it to this collection, or pick another shelf.',
-              }
-            : {
-                title: 'No tools yet',
-                lede: 'Add a project Shelf can launch, stop, and remember.',
-              }
+          : {
+              title: 'No tools yet',
+              lede: 'Add a project Shelf can launch, stop, and remember.',
+            }
 
   return (
     <>
-      <header className="page-header page-header-compact">
+      {mode !== 'collection' && <header className="page-header page-header-compact library-header">
         <div className="page-header-copy">
           <h1 className="page-title">{title}</h1>
-          <p className="page-meta">
+          <p className="page-meta" role="status">
             {filtered.length} tool{filtered.length === 1 ? '' : 's'}
-            {collection?.description ? ` · ${collection.description}` : ''}
           </p>
         </div>
         <div className="action-row" style={{ margin: 0, alignItems: 'center' }}>
@@ -368,7 +358,7 @@ export function LibraryPage({
           />
           <AddToolButton />
         </div>
-      </header>
+      </header>}
 
       {error ? (
         <div className="warning-card" role="alert" style={{ marginBottom: '1rem' }}>
@@ -396,17 +386,7 @@ export function LibraryPage({
 
       {!isFirstRun && !loadFailed ? (
       <div className="toolbar">
-        <input
-          ref={searchRef}
-          className="search-input"
-          type="search"
-          placeholder="Search tools · ⌘K opens Quick Open"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label="Search tools"
-          aria-keyshortcuts="Meta+F"
-          title="Search name, tags, or command (⌘F). Press ⌘K to open Quick Open."
-        />
+        <LibrarySearch label="Search tools" title="Search name, tags, or command (⌘F)" value={query} onChange={setQuery} />
 
         <div
           className="filter-anchor"
@@ -426,6 +406,7 @@ export function LibraryPage({
             aria-controls={filterOpen ? 'library-filter-popover' : undefined}
             onClick={() => setFilterOpen((v) => !v)}
           >
+            <SlidersHorizontal size={15} aria-hidden />
             Filter{activeFilters.length ? ` (${activeFilters.length})` : ''}
           </button>
           {filterOpen ? (
@@ -496,7 +477,7 @@ export function LibraryPage({
         </div>
 
         <label className="sort-control">
-          <span className="field-hint">Sort</span>
+          <ArrowUpDown size={15} aria-hidden />
           <select
             className="field-input sort-select"
             value={prefs.sort}
@@ -504,6 +485,7 @@ export function LibraryPage({
               void updatePrefs({ sort: e.target.value as typeof prefs.sort })
             }
             aria-label="Sort tools"
+            title="Sort tools"
           >
             <option value="name">Name</option>
             <option value="recent">Recent</option>
@@ -512,12 +494,19 @@ export function LibraryPage({
         </label>
 
         <div className="view-toggle" role="group" aria-label="View mode">
-          {(['grid', 'list', 'compact'] as const).map((view) => (
-            <button key={view} type="button"
+          {libraryViews.map(({ value: view, label, icon: Icon }) => (
+            <button
+              key={view}
+              type="button"
+              data-view={view}
+              title={label}
+              aria-label={label}
               className={`btn btn-quiet btn-sm${prefs.viewMode === view ? ' is-selected' : ''}`}
               aria-pressed={prefs.viewMode === view}
-              onClick={() => void updatePrefs({ viewMode: view })}>
-              {view === 'grid' ? 'Grid' : view === 'list' ? 'List' : 'Compact'}
+              onClick={() => void updatePrefs({ viewMode: view })}
+            >
+              <Icon size={15} aria-hidden />
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -623,7 +612,7 @@ export function LibraryPage({
                       setStatusFilter('all')
                     }}
                   >
-                    Clear filters
+                    {query.trim() ? (activeFilters.length ? 'Clear search and filters' : 'Clear search') : 'Clear filters'}
                   </button>
                 ) : null}
               </>

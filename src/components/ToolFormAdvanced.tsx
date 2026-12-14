@@ -1,33 +1,15 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { Bot, ChevronDown, FileText, Palette, Plus, Variable } from 'lucide-react'
 import { previewBlocker as remotePreviewBlocker } from '../../shared/companion-preview-policy'
-import { usePrefs } from '../hooks/usePrefs'
+import { textToEnv } from '../lib/toolForm'
+import { useToolAccess, usesGateway } from '../hooks/useToolAccess'
 import { ColorField } from './ColorField'
 import { LucideIconPicker } from './LucideIconPicker'
 import type { AgentAccess, AgentAccessKind, Tool, UiPrefs } from '../types'
 
-/** Stroke chevron matching MCP Advanced / sidebar weight. */
-function DisclosureChevron({ open }: { open: boolean }) {
-  return (
-    <svg
-      className="form-advanced-chevron"
-      width={18}
-      height={18}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      {open ? <path d="M6 9l6 6 6-6" /> : <path d="M9 6l6 6-6 6" />}
-    </svg>
-  )
-}
-
 export interface ToolFormAdvancedProps {
-  open: boolean
-  onToggle: () => void
+  focusEnv: boolean
+  showAgents: boolean
   form: Tool
   prefs: UiPrefs
   tagsText: string
@@ -40,10 +22,63 @@ export interface ToolFormAdvancedProps {
   setForm: Dispatch<SetStateAction<Tool>>
 }
 
-/** Collapsed power-user fields for Add/Edit tool. */
+export function LaunchOptions({ form, update, prefs, open, onToggle }:
+  Pick<ToolFormAdvancedProps, 'form' | 'update' | 'prefs'> & { open: boolean; onToggle: () => void }
+) {
+  return (
+    <div className="form-advanced">
+      <button type="button" className="form-advanced-toggle" aria-expanded={open} onClick={onToggle}>
+        More launch options <ChevronDown size={16} aria-hidden />
+      </button>
+      {open && <div className="stack">
+        <div className="field">
+          <label className="field-label" htmlFor="stopCommand">
+            Stop command
+          </label>
+          <input
+            id="stopCommand"
+            className="field-input mono"
+            value={form.stopCommand || ''}
+            onChange={(e) => update('stopCommand', e.target.value)}
+            placeholder="docker compose down"
+          />
+        </div>
+        <div className="field">
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={Boolean(form.autoRestart)}
+              onChange={(e) => update('autoRestart', e.target.checked)}
+            />
+            Auto-restart if it crashes unexpectedly
+          </label>
+          <p className="field-hint">
+            Shelf tries up to three times. It stops retrying if you click Stop or a dependency is missing.
+          </p>
+        </div>
+        {prefs.companionEnabled || form.remotePreview ? <div className="field">
+          <label className="checkbox-row">
+            <input
+              type="checkbox"
+              checked={Boolean(form.remotePreview)}
+              disabled={Boolean(remotePreviewBlocker(form))}
+              onChange={(e) => update('remotePreview', e.target.checked)}
+            />
+            Allow remote preview from paired phones
+          </label>
+          <p className="field-hint">
+            {remotePreviewBlocker(form) ||
+              'While this tool runs, Shelf opens its port to phones paired in Settings → Companion, on the Companion address only (Tailscale or the chosen network). A phone still needs a grant from the Companion to get in. A tool that already listens on every interface is reachable on your network regardless.'}
+          </p>
+        </div> : null}
+      </div>}
+    </div>
+  )
+}
+
 export function ToolFormAdvanced({
-  open,
-  onToggle,
+  focusEnv,
+  showAgents,
   form,
   prefs,
   tagsText,
@@ -55,8 +90,8 @@ export function ToolFormAdvanced({
   update,
   setForm,
 }: ToolFormAdvancedProps) {
-  const { updatePrefs } = usePrefs()
-  const gatewayBlocked = (prefs.gatewayBlockedToolIds || []).includes(form.id)
+  const { blocked, disabled, setAllowed, error, refresh, enabled } = useToolAccess()
+  const gatewayBlocked = blocked.includes(form.id)
   function addAccess(kind: AgentAccessKind) {
     const access: AgentAccess = {
       id: crypto.randomUUID(),
@@ -84,33 +119,155 @@ export function ToolFormAdvanced({
     }))
   }
 
+  const envField = useRef<HTMLTextAreaElement>(null)
+  const variableCount = Object.keys(textToEnv(envText) || {}).length
+  const capabilityCount = capabilitiesText.split('\n').filter((line) => line.trim()).length
+  useEffect(() => {
+    if (!focusEnv) return
+    const field = envField.current
+    if (!field) return
+    field.focus({ preventScroll: true })
+    field.scrollIntoView({ block: 'center' })
+  }, [focusEnv])
+
   return (
-    <section className="form-advanced">
-      <button
-        type="button"
-        className="form-advanced-toggle"
-        aria-expanded={open}
-        onClick={onToggle}
-      >
-        <span>Advanced</span>
-        <DisclosureChevron open={open} />
-      </button>
-      {open ? (
-        <div className="form-advanced-body form-grid">
+    <div className="stack">
+      <section className="panel tool-appearance">
+        <div className="panel-header">
+          <h2 className="panel-title"><Palette size={16} aria-hidden /> Library appearance</h2>
+        </div>
+        <div className="panel-body stack">
           <div className="field">
-            <label className="field-label" htmlFor="stopCommand">
-              Stop command (optional)
-            </label>
-            <input
-              id="stopCommand"
-              className="field-input"
-              value={form.stopCommand || ''}
-              onChange={(e) => update('stopCommand', e.target.value)}
-              placeholder="docker compose down"
+            <span className="field-label" id="icon-lucide-label">
+              Icon
+            </span>
+            <LucideIconPicker
+              value={form.iconLucide}
+              iconColor={form.iconColor || prefs.defaultIconColor}
+              iconBackground={form.iconBackground || prefs.defaultIconBackground}
+              onChange={(name) => {
+                // Lucide marks take precedence over a custom file path.
+                setForm((prev) => ({
+                  ...prev,
+                  iconLucide: name,
+                  iconPath: name ? undefined : prev.iconPath,
+                  iconColor: prev.iconColor || prefs.defaultIconColor,
+                  iconBackground: prev.iconBackground || prefs.defaultIconBackground,
+                }))
+              }}
             />
           </div>
+          <div className="tool-colors">
+            <ColorField
+              id="iconBackground"
+              label="Background"
+              value={form.iconBackground || prefs.defaultIconBackground}
+              onChange={(hex) => update('iconBackground', hex)}
+            />
+            <ColorField
+              id="iconColor"
+              label="Icon color"
+              value={form.iconColor || prefs.defaultIconColor}
+              onChange={(hex) => update('iconColor', hex)}
+            />
+          </div>
+          <details className="custom-icon" open={Boolean(form.iconPath)}>
+            <summary>Custom image <ChevronDown size={14} aria-hidden /></summary>
+            <div className="field">
+              <label className="field-label" htmlFor="icon">
+                Image path
+              </label>
+              <div className="path-row">
+                <input
+                  id="icon"
+                  className="field-input"
+                  value={form.iconPath || ''}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      iconPath: e.target.value,
+                      // File icons replace Lucide when a path is chosen.
+                      iconLucide: e.target.value.trim() ? undefined : prev.iconLucide,
+                    }))
+                  }
+                  placeholder="Optional local image path"
+                />
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  onClick={() => {
+                    void window.shelf.pickIcon().then((path) => {
+                      if (!path) return
+                      setForm((prev) => ({
+                        ...prev,
+                        iconPath: path,
+                        iconLucide: undefined,
+                      }))
+                    })
+                  }}
+                >
+                  Choose…
+                </button>
+              </div>
+              <p className="field-hint">
+                Choosing an image replaces the selected icon.
+              </p>
+            </div>
+          </details>
+          <div className="field">
+            <label className="field-label" htmlFor="tags">
+              Tags
+            </label>
+            <input
+              id="tags"
+              className="field-input"
+              value={tagsText}
+              onChange={(e) => setTagsText(e.target.value)}
+              placeholder="Images, Client projects"
+              aria-describedby="tags-hint"
+            />
+            <p className="field-hint" id="tags-hint">Separate tags with commas.</p>
+          </div>
+        </div>
+      </section>
 
-          <div className="field span-2">
+      <details className="panel tool-option" open={focusEnv}>
+        <summary>
+          <Variable size={18} aria-hidden />
+          <span>Environment variables<small>{variableCount
+            ? `${variableCount} variable${variableCount === 1 ? '' : 's'} configured`
+            : 'Set values for this tool at launch'}</small></span>
+          <ChevronDown size={16} aria-hidden />
+        </summary>
+        <div className="panel-body field">
+          <label className="field-label" htmlFor="env">Environment variables</label>
+          <textarea
+            id="env"
+            ref={envField}
+            className="field-textarea mono"
+            aria-describedby="env-hint"
+            autoComplete="off"
+            spellCheck={false}
+            value={envText}
+            onChange={(e) => setEnvText(e.target.value)}
+            placeholder={'NODE_ENV=development\nAPI_URL=http://localhost:3000'}
+          />
+          <p id="env-hint" className="field-hint">
+            Enter one <code>KEY=value</code> per line. Keep secrets in the project’s <code>.env.local</code> file.
+          </p>
+        </div>
+      </details>
+
+      <details className="panel tool-option" open={showAgents}>
+        <summary>
+          <Bot size={18} aria-hidden />
+          <span>Agent access<small>{form.agentAccess.length || capabilityCount
+            ? `${capabilityCount} ${capabilityCount === 1 ? 'capability' : 'capabilities'} · ${form.agentAccess.length} interface${form.agentAccess.length === 1 ? '' : 's'}`
+            : 'Capabilities, CLI, MCP and HTTP API'}</small></span>
+          <ChevronDown size={16} aria-hidden />
+        </summary>
+        <div className="panel-body stack">
+          <div className="field">
             <label className="field-label" htmlFor="capabilities">
               Capabilities
             </label>
@@ -122,18 +279,18 @@ export function ToolFormAdvanced({
               placeholder={'batch optimize images\nconvert images to WebP\nresize image collections'}
             />
             <p className="field-hint">
-              One task-oriented phrase per line. Agents use these to find the right tool.
+              List one task per line so agents can find this tool.
             </p>
           </div>
 
-          <fieldset className="field span-2 access-fieldset">
-            <legend className="field-label">Agent access</legend>
+          <fieldset className="field access-fieldset">
+            <legend className="field-label">Interfaces</legend>
             <p className="field-hint">
-              Describe interfaces the tool already has. Agents can use an MCP server or a local HTTP API through Shelf; a CLI is listed for them to run themselves.
+              Add existing interfaces. Shelf connects agents to MCP and local HTTP APIs. Agents run CLI commands directly.
             </p>
             <div className="access-list">
-              {form.agentAccess.map((access) => (
-                <div className="access-editor" key={access.id}>
+              {form.agentAccess.map((access, index) => (
+                <div className="access-editor" key={access.id} role="group" aria-label={`Interface ${index + 1}`}>
                   <div className="access-editor-head">
                     <select
                       className="field-input"
@@ -211,182 +368,50 @@ export function ToolFormAdvanced({
                     className="field-input"
                     value={access.notes || ''}
                     onChange={(event) => updateAccess(access.id, { notes: event.target.value })}
-                    placeholder="Requirements or activation guidance; never include credentials"
+                    placeholder="Setup instructions without credentials"
                   />
                 </div>
               ))}
             </div>
             <div className="action-row access-add-row">
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => addAccess('cli')}>
-                Add CLI
+                <Plus size={13} aria-hidden /> Add CLI
               </button>
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => addAccess('mcp')}>
-                Add MCP
+                <Plus size={13} aria-hidden /> Add MCP
               </button>
               <button type="button" className="btn btn-quiet btn-sm" onClick={() => addAccess('http-api')}>
-                Add HTTP API
+                <Plus size={13} aria-hidden /> Add HTTP API
               </button>
             </div>
           </fieldset>
-
-          <div className="field">
-            <label className="field-label" htmlFor="tags">
-              Tags
-            </label>
-            <input
-              id="tags"
-              className="field-input"
-              value={tagsText}
-              onChange={(e) => setTagsText(e.target.value)}
-              placeholder="Image Tools, Client Projects"
-            />
-          </div>
-
-          <div className="field span-2">
-            <span className="field-label" id="icon-lucide-label">
-              Icon
-            </span>
-            <LucideIconPicker
-              value={form.iconLucide}
-              iconColor={form.iconColor || prefs.defaultIconColor}
-              iconBackground={form.iconBackground || prefs.defaultIconBackground}
-              onChange={(name) => {
-                // Lucide marks take precedence over a custom file path.
-                setForm((prev) => ({
-                  ...prev,
-                  iconLucide: name,
-                  iconPath: name ? undefined : prev.iconPath,
-                  iconColor: prev.iconColor || prefs.defaultIconColor,
-                  iconBackground: prev.iconBackground || prefs.defaultIconBackground,
-                }))
-              }}
-            />
-          </div>
-
-          <ColorField
-            id="iconBackground"
-            label="Background Color"
-            value={form.iconBackground || prefs.defaultIconBackground}
-            onChange={(hex) => update('iconBackground', hex)}
-          />
-          <ColorField
-            id="iconColor"
-            label="Icon Color"
-            value={form.iconColor || prefs.defaultIconColor}
-            onChange={(hex) => update('iconColor', hex)}
-          />
-
-          <div className="field span-2">
-            <label className="field-label" htmlFor="icon">
-              Custom image (optional)
-            </label>
-            <div className="path-row">
-              <input
-                id="icon"
-                className="field-input"
-                value={form.iconPath || ''}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    iconPath: e.target.value,
-                    // File icons replace Lucide when a path is chosen.
-                    iconLucide: e.target.value.trim() ? undefined : prev.iconLucide,
-                  }))
-                }
-                placeholder="Optional local image path"
-              />
-              <button
-                type="button"
-                className="btn btn-quiet"
-                onClick={() => {
-                  void window.shelf.pickIcon().then((path) => {
-                    if (!path) return
-                    setForm((prev) => ({
-                      ...prev,
-                      iconPath: path,
-                      iconLucide: undefined,
-                    }))
-                  })
-                }}
-              >
-                Choose…
-              </button>
-            </div>
-            <p className="field-hint">
-              Lucide icons are preferred when set. A custom image clears the Lucide selection.
-            </p>
-          </div>
-
-          <div className="field span-2">
-            <label className="field-label" htmlFor="env">
-              Environment variables
-            </label>
-            <textarea
-              id="env"
-              className="field-textarea"
-              value={envText}
-              onChange={(e) => setEnvText(e.target.value)}
-              placeholder={'NODE_ENV=development\nAPI_URL=http://localhost:3000'}
-            />
-            <p className="field-hint">
-              One KEY=value per line. Prefer project <code>.env.local</code> when it already
-              exists. For Python venvs, launch with <code>.venv/bin/python app.py</code>.
-            </p>
-          </div>
-
-          <div className="field span-2">
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={Boolean(form.autoRestart)}
-                onChange={(e) => update('autoRestart', e.target.checked)}
-              />
-              Auto-restart if it crashes unexpectedly
-            </label>
-            <p className="field-hint">
-              Retries up to 3 times with backoff (1s, 3s, 8s) if the process dies on its own.
-              Stops immediately if you click Stop or if a missing package, command, or env var is detected.
-            </p>
-          </div>
-
-          {form.id && (form.agentAccess.length > 0 || gatewayBlocked) ? <div className="field span-2">
+          {form.id && form.agentAccess.some(usesGateway) ? <div className="field">
             <label className="checkbox-row">
               <input
                 type="checkbox"
                 checked={!gatewayBlocked}
-                disabled={!prefs.gatewayEnabled}
-                onChange={(e) => {
-                  const others = (prefs.gatewayBlockedToolIds || []).filter((id) => id !== form.id)
-                  void updatePrefs({ gatewayBlockedToolIds: e.target.checked ? others : [...others, form.id] })
-                }}
+                disabled={disabled}
+                onChange={(event) => void setAllowed(form.id, event.target.checked)}
               />
-              Let agents use this tool through Shelf
+              Allow MCP and HTTP calls through Shelf
             </label>
             <p className="field-hint">
-              A connected agent can call the interfaces listed under Agent access through Shelf,
-              which starts the tool when needed. This is your setting: it takes effect at once, is
-              kept apart from the tool, and no agent can change it.
-              {prefs.gatewayEnabled ? '' : ' Agent use is currently off for every tool in Settings.'}
+              Changes take effect immediately, even if you cancel your edits. Launches and CLI commands are separate.
+              {!enabled && ' Calls through Shelf are off in Settings.'}
             </p>
+            {error && <p role="alert">{error} <button type="button" className="btn btn-sm" onClick={() => void refresh()}>Retry preferences</button></p>}
           </div> : null}
+        </div>
+      </details>
 
-          {prefs.companionEnabled || form.remotePreview ? <div className="field span-2">
-            <label className="checkbox-row">
-              <input
-                type="checkbox"
-                checked={Boolean(form.remotePreview)}
-                disabled={Boolean(remotePreviewBlocker(form))}
-                onChange={(e) => update('remotePreview', e.target.checked)}
-              />
-              Allow remote preview from paired phones
-            </label>
-            <p className="field-hint">
-              {remotePreviewBlocker(form) ||
-                'While this tool runs, Shelf opens its port to phones paired in Settings → Companion, on the Companion address only (Tailscale or the chosen network). A phone still needs a grant from the Companion to get in. A tool that already listens on every interface is reachable on your network regardless.'}
-            </p>
-          </div> : null}
-
-          <div className="field span-2">
+      <details className="panel tool-option">
+        <summary>
+          <FileText size={18} aria-hidden />
+          <span>Notes<small>{form.notes?.trim() || 'Instructions and troubleshooting'}</small></span>
+          <ChevronDown size={16} aria-hidden />
+        </summary>
+        <div className="panel-body">
+          <div className="field">
             <label className="field-label" htmlFor="notes">
               Notes / operating manual
             </label>
@@ -399,7 +424,7 @@ export function ToolFormAdvanced({
             />
           </div>
         </div>
-      ) : null}
-    </section>
+      </details>
+    </div>
   )
 }

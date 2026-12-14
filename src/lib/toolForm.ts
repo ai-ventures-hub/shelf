@@ -1,7 +1,7 @@
 /**
  * Pure helpers for Add/Edit tool form state.
  */
-import type { Tool, UiPrefs } from '../types'
+import type { Tool } from '../types'
 
 export const TOOL_FORM_ADVANCED_KEY = 'shelf.toolForm.advancedOpen'
 
@@ -56,21 +56,6 @@ export function textToEnv(text: string): Record<string, string> | undefined {
   return Object.fromEntries(entries)
 }
 
-/** True when edit should surface Advanced so existing power-user fields aren’t hidden. */
-export function toolHasAdvancedContent(tool: Tool, prefs: UiPrefs): boolean {
-  if (tool.stopCommand?.trim()) return true
-  if (tool.tags.length > 0) return true
-  if (tool.capabilities.length > 0) return true
-  if (tool.agentAccess.length > 0) return true
-  if (tool.env && Object.keys(tool.env).length > 0) return true
-  if (tool.notes?.trim()) return true
-  if (tool.remotePreview) return true
-  if (tool.autoRestart) return true
-  if (tool.iconPath?.trim()) return true
-  if (tool.iconLucide && tool.iconLucide !== prefs.defaultIconLucide) return true
-  if (tool.iconColor && tool.iconColor !== prefs.defaultIconColor) return true
-  if (tool.iconBackground && tool.iconBackground !== prefs.defaultIconBackground) {
-    return true
-  }
-  return false
+export function hasLaunchOptions(tool: Tool): boolean {
+  return Boolean(tool.stopCommand?.trim() || tool.autoRestart || tool.remotePreview)
 }

@@ -142,7 +142,7 @@ function VerificationEditor({ id }: { id: string }) {
     )
   return (
     <>
-      <ToolPageHeader id={id} name={tool.name} description="Review and run this project's checks.">
+      <ToolPageHeader tool={tool} description="Review and run this project's checks.">
           <button
             className="btn btn-primary"
             disabled={

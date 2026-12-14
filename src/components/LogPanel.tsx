@@ -21,19 +21,31 @@ function keyFor(line: LogLine): string {
   return key
 }
 
-const LogRow = memo(function LogRow({ line }: { line: LogLine }) {
+const logTime = new Intl.DateTimeFormat(undefined, {
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+
+const LogRow = memo(function LogRow({ line, timestamps }: { line: LogLine; timestamps?: boolean }) {
+  const time = timestamps ? Date.parse(line.at) : NaN
   return (
     <p className="log-line" data-stream={line.stream}>
-      {line.text}
+      {Number.isFinite(time) && (
+        <time dateTime={line.at} title={new Date(time).toLocaleString()}>{logTime.format(time)}</time>
+      )}
+      <span>{line.text}</span>
     </p>
   )
 })
 
 export function LogPanel({
   lines,
+  timestamps = false,
+  historical = false,
   emptyMessage = 'No output is available for this run. Shelf retains logs for the five most recent runs; older tools may have no recorded output.',
 }: {
   lines: LogLine[]
+  timestamps?: boolean
+  historical?: boolean
   emptyMessage?: string
 }) {
   const panel = useRef<HTMLDivElement>(null)
@@ -101,7 +113,7 @@ export function LogPanel({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <label className="log-follow">
+        {!historical && <label className="log-follow">
           <input
             type="checkbox"
             checked={follow}
@@ -111,7 +123,7 @@ export function LogPanel({
             }}
           />{' '}
           Follow new output
-        </label>
+        </label>}
       </div>
       <div
         ref={panel}
@@ -145,7 +157,7 @@ export function LogPanel({
               </button>
             ) : null}
             {shown.map((line) => (
-              <LogRow key={keyFor(line)} line={line} />
+              <LogRow key={keyFor(line)} line={line} timestamps={timestamps} />
             ))}
           </>
         )}
@@ -161,12 +173,23 @@ export function LogPanel({
 
 /** Last few lines of live or failed output, for the Overview. */
 export function LogTail({ lines, count = 8 }: { lines: LogLine[]; count?: number }) {
+  const panel = useRef<HTMLDivElement>(null)
+  const follow = useRef(true)
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (el && follow.current) el.scrollTop = el.scrollHeight
+  }, [lines])
   const tail = lines.slice(-count)
   if (tail.length === 0) return null
   return (
-    <div className="log-panel log-tail" role="log" aria-label="Recent output" aria-live="off">
+    <div ref={panel} className="log-panel log-tail" role="log" aria-labelledby="recent-output-title"
+      aria-live="off" tabIndex={0}
+      onScroll={({ currentTarget: el }) => {
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK
+      }}
+    >
       {tail.map((line) => (
-        <LogRow key={keyFor(line)} line={line} />
+        <LogRow key={keyFor(line)} line={line} timestamps />
       ))}
     </div>
   )

@@ -1,19 +1,17 @@
+import { gapReviewPath } from '../lib/gapLinks'
 import { ToolPageHeader } from '../components/ToolPageHeader'
-import { launchOriginLabel } from '../lib/launchOrigin'
+import { ToolRuntimePanel } from '../components/ToolRuntimePanel'
+import { ToolConfigurationPanel } from '../components/ToolConfigurationPanel'
 import { ToolEnvironmentPanel } from '../components/ToolEnvironmentPanel'
-import { resolveDesignProfile } from '../../shared/design-resolve'
-import { useDesignProfiles } from '../hooks/useDesignProfiles'
-import { RefreshCw, Smartphone, Sparkles, Star } from 'lucide-react'
+import { ArrowRight, Bot, ExternalLink, History, Pencil, Play, RefreshCw, Smartphone, Sparkles, Square, Terminal } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { DiagnosticReportDialog } from '../components/DiagnosticReportDialog'
 import { PhonePreviewDialog } from '../components/PhonePreviewDialog'
 import { useConfirm } from '../components/feedback/ConfirmDialog'
-import { LogPanel, LogTail } from '../components/LogPanel'
+import { LogPanel } from '../components/LogPanel'
 import { OverflowMenu, type OverflowMenuItem } from '../components/OverflowMenu'
 import { ReceiptHistory } from '../components/ReceiptHistory'
-import { StatusPill } from '../components/StatusPill'
-import { ToolIcon } from '../components/ToolIcon'
 import { ShareWithTeamDialog } from '../components/sharing/ShareWithTeamDialog'
 import { UpdateSheet } from '../components/sharing/UpdateSheet'
 import { useGapSuggestions } from '../hooks/useGapSuggestions'
@@ -33,7 +31,6 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
   const confirm = useConfirm()
   const {
     tools,
-    collections,
     loading: libraryLoading,
     states,
     startTool,
@@ -46,8 +43,6 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
   const tool = tools.find((t) => t.id === id)
   const state = id ? states[id] : undefined
   const status = state?.status || 'stopped'
-  const { profiles } = useDesignProfiles()
-  const design = resolveDesignProfile(profiles, collections, { toolId: id })
   const [search, setSearch] = useSearchParams()
   const selectedRun = search.get('run') || ''
   function setSelectedRun(value: string) {
@@ -96,7 +91,7 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
   const [updatesOpen, setUpdatesOpen] = useState(false)
   const [teamShareOpen, setTeamShareOpen] = useState(false)
   const [phoneOpen, setPhoneOpen] = useState(false)
-  const { receipts, error: receiptError, refresh: refreshReceipts, clear: clearReceipts } = useReceipts({
+  const { receipts, loading: receiptsLoading, error: receiptError, refresh: refreshReceipts, clear: clearReceipts } = useReceipts({
     toolId: id,
     limit: 25,
   })
@@ -118,6 +113,8 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
           : null,
     )
     setReportPreview(null)
+    setDesignMd(null)
+    setReadiness(null)
     setReportCopied(false)
     setShareStatus(null)
     setUpdatesOpen(false)
@@ -126,7 +123,7 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
   }, [id, location.state])
 
   useEffect(() => {
-    if (!id || !window.shelf?.getDesignMd) {
+    if (section !== 'overview' || !id || !window.shelf?.getDesignMd) {
       setDesignMd(null)
       return
     }
@@ -137,10 +134,10 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
     return () => {
       active = false
     }
-  }, [id, tool?.projectPath])
+  }, [section, id, tool?.projectPath])
 
   useEffect(() => {
-    if (!id || !window.shelf?.checkToolReadiness) return
+    if (!isDeveloper || section !== 'overview' || !id || !window.shelf?.checkToolReadiness) return
     let active = true
     void window.shelf.checkToolReadiness(id).then((result) => {
       if (active) setReadiness(result)
@@ -148,7 +145,7 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
     return () => {
       active = false
     }
-  }, [id, tool?.updatedAt])
+  }, [section, isDeveloper, id, tool?.updatedAt])
 
   if (libraryLoading) return <p role="status">Loading tool…</p>
 
@@ -305,8 +302,40 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
 
   return (
     <>
-      <ToolPageHeader id={toolId} name={current.name} description={current.description} runId={selectedRun}>
-        <Link className="btn btn-quiet" to={`/tools/${toolId}/edit`}>Edit tool</Link>
+      <ToolPageHeader tool={current} description={current.description} runId={selectedRun}>
+        {section === 'overview' ? (
+          <>
+            {canStart && (
+              <button type="button" className={state?.code === 'port_in_use' ? 'btn btn-quiet' : 'btn btn-primary'}
+                disabled={busy} onClick={() => void run(() => startTool(toolId))}>
+                <Play size={14} aria-hidden /> {status === 'error' ? 'Retry launch' : 'Launch'}
+              </button>
+            )}
+            {showOpenUrlButton && (
+              <button type="button" className="btn btn-primary"
+                onClick={() => void run(() => window.shelf.openUrl(current.url!))}>
+                <ExternalLink size={15} aria-hidden /> Open in browser
+              </button>
+            )}
+            {canStop && (
+              <button type="button" className="btn btn-danger"
+                disabled={status === 'stopping' || (busy && status !== 'starting')}
+                onClick={() => void run(() => stopTool(toolId))}>
+                <Square size={13} aria-hidden /> Stop
+              </button>
+            )}
+            {openMenuItems.length > 0 && (
+              <OverflowMenu triggerLabel="Project" label="Project shortcuts" items={openMenuItems} />
+            )}
+            <button type="button" className="btn btn-quiet btn-icon" onClick={() => setPhoneOpen(true)}
+              aria-label="Phone preview" title="Open or preview this tool on your phone">
+              <Smartphone size={16} aria-hidden />
+            </button>
+            <OverflowMenu label="More actions" items={moreMenuItems} size="md" />
+          </>
+        ) : (
+          <Link className="btn btn-quiet" to={`/tools/${toolId}/edit`}><Pencil size={14} aria-hidden /> Edit tool</Link>
+        )}
       </ToolPageHeader>
       {actionError ? (
         <div className="warning-card" role="alert" style={{ marginBottom: '1rem' }}>
@@ -315,48 +344,6 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
       ) : null}
 
       {section === 'overview' && <>
-        <div className="detail-hero">
-          <ToolIcon
-            name={current.name}
-            iconPath={current.iconPath}
-            iconLucide={current.iconLucide}
-            iconColor={current.iconColor}
-            iconBackground={current.iconBackground}
-          />
-          <div className="stack" style={{ gap: '0.45rem' }}>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <StatusPill status={status} message={state?.message} />
-              {current.favorite ? (
-                <span className="tag-chip favorite-chip">
-                  <Star size={11} fill="currentColor" aria-hidden /> Favorite
-                </span>
-              ) : null}
-              {current.autoRestart ? (
-                <span className="tag-chip" title="Automatically retries up to 3 times if it crashes">
-                  <RefreshCw size={11} aria-hidden /> Auto-heal
-                </span>
-              ) : null}
-              {current.tags.map((tag) => (
-                <span key={tag} className="tag-chip">
-                  {tag}
-                </span>
-              ))}
-            </div>
-            <p style={{ margin: 0, color: 'var(--muted)' }}>
-              {(state?.message !== 'Not started' ? state?.message : undefined) ||
-                (current.lastLaunchedAt
-                  ? `Stopped · last launch ${formatRelativeTime(current.lastLaunchedAt)}`
-                  : 'Stopped · never launched')}
-            </p>
-            {state?.pid ? (
-              <p style={{ margin: 0, color: 'var(--subtle)', fontSize: '0.82rem' }}>
-                pid {state.pid}
-                {state.startedAt ? ` · started ${formatRelativeTime(state.startedAt)}` : ''}
-              </p>
-            ) : null}
-          </div>
-        </div>
-
         {shareStatus?.kind === 'copied' ? (
           <div className="share-status" role="status">
             <strong>Link copied.</strong> Paste it to a coworker — Shelf shows them a consent
@@ -387,11 +374,10 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
         {state?.code ? (
           <div className="warning-card" role="alert" style={{ marginBottom: '1rem' }}>
             <strong>{friendlyLaunchError(state.code)}</strong>
-            {state.detail ? (
-              <p className="remedy-detail">
-                Detected: <code>{state.detail}</code>
-              </p>
-            ) : null}
+            {state.message && state.message !== state.detail && state.message !== friendlyLaunchError(state.code) && (
+              <p className="remedy-detail">{state.message}</p>
+            )}
+            {state.detail && <p className="remedy-detail"><code>{state.detail}</code></p>}
             <div
               className="action-row"
               style={{ margin: '0.6rem 0 0', flexWrap: 'wrap' }}
@@ -399,7 +385,7 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
               {state.code === 'port_in_use' ? (
                 <button
                   type="button"
-                  className="btn btn-quiet btn-sm"
+                  className="btn btn-primary btn-sm"
                   disabled={busy}
                   onClick={() =>
                     void run(() => startTool(toolId, { onPortConflict: 'reassign' }))
@@ -488,7 +474,7 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
                 Not a match
               </button>
               {isDeveloper ? (
-                <Link className="btn btn-quiet btn-sm" to="/gaps">
+                <Link className="btn btn-quiet btn-sm" to={gapReviewPath(suggestion.gapId)}>
                   View in Capability gaps
                 </Link>
               ) : null}
@@ -496,294 +482,153 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
           </div>
         ))}
 
-        {/* Context-aware: Launch when idle, Stop when live; Open + More for the rest. */}
-        <div className="detail-actions">
-          {canStart ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={busy}
-              onClick={() => void run(() => startTool(toolId))}
-            >
-              Launch
-            </button>
-          ) : null}
-          {canStop ? (
-            <button
-              type="button"
-              className="btn btn-danger"
-              disabled={status === 'stopping' || (busy && status !== 'starting')}
-              onClick={() => void run(() => stopTool(toolId))}
-            >
-              Stop
-            </button>
-          ) : null}
-          {showOpenUrlButton ? (
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void run(() => window.shelf.openUrl(current.url!))}
-            >
-              Open URL
-            </button>
-          ) : null}
-          {openMenuItems.length > 0 ? (
-            <OverflowMenu
-              triggerLabel="Open"
-              label="Open project"
-              items={openMenuItems}
+        <div className="tool-overview">
+          <div className="stack">
+            <ToolRuntimePanel
+              tool={current}
+              state={state}
+              showTail={showTail}
+              logs={logs}
+              logError={logError}
+              reloadLogs={reloadLogs}
             />
-          ) : null}
-          <button
-            type="button"
-            className="btn btn-quiet"
-            onClick={() => setPhoneOpen(true)}
-            title="Open or preview this tool on your phone"
-          >
-            <Smartphone size={15} aria-hidden /> Phone
-          </button>
-          <div className="detail-actions-more">
-            <OverflowMenu label="More actions" items={moreMenuItems} size="md" />
+            {(receipts.length > 0 || receiptError) && (
+              <section className="panel recent-runs" aria-labelledby="recent-runs-title">
+                <div className="panel-header">
+                  <h2 className="panel-title" id="recent-runs-title"><History size={16} aria-hidden /> Recent runs</h2>
+                  <Link className="detail-link" to={`/tools/${toolId}/runs`}>All runs <ArrowRight size={14} aria-hidden /></Link>
+                </div>
+                <div className="panel-body">
+                  {receiptError && <p role="alert">{receiptError} <button className="btn btn-sm" onClick={() => void refreshReceipts()}>Retry history</button></p>}
+                  {receipts.length > 0 && (
+                    <ReceiptHistory
+                      receipts={receipts.slice(0, 3)}
+                      onInspect={(receipt) => navigate(`/tools/${toolId}/runs?run=${encodeURIComponent(receipt.id)}`)}
+                    />
+                  )}
+                </div>
+              </section>
+            )}
+            <ToolEnvironmentPanel key={tool.id} tool={tool} />
+          </div>
+          <div className="stack">
+            <ToolConfigurationPanel
+              tool={current}
+              designMd={designMd}
+              busy={busy}
+              onReveal={(path) => void run(() => window.shelf.openPath(path))}
+              onUpdates={() => setUpdatesOpen(true)}
+            />
+            {isDeveloper && (
+              <section className="panel">
+                <div className="panel-header">
+                  <h2 className="panel-title"><Bot size={16} aria-hidden /> Agent access</h2>
+                  {readiness ? (
+                    <span className={`readiness-badge is-${readiness.state}`}>
+                      {readiness.state.replace('_', ' ')}
+                    </span>
+                  ) : null}
+                  {tool.agentAccess.length > 0 && window.shelf?.checkToolAccess ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={checkingAccess}
+                      title="Tries each interface once: starts its MCP server and asks for its tool list, sends one request to its HTTP API, and looks up its CLI without running it."
+                      onClick={() => {
+                        const checkedId = tool.id
+                        setCheckingAccess(true)
+                        void window.shelf.checkToolAccess(checkedId)
+                          .then((result) => { if (latestToolId.current === checkedId) setReadiness(result) })
+                          .catch(() => setActionError('Could not check the agent interfaces. Try again.'))
+                          .finally(() => setCheckingAccess(false))
+                      }}
+                    >
+                      {checkingAccess ? 'Checking…' : 'Check now'}
+                    </button>
+                  ) : null}
+                </div>
+                <div className="panel-body capability-detail-grid">
+                  <div>
+                    <div className="field-label">Capabilities</div>
+                    {tool.capabilities.length > 0 ? (
+                      <div className="capability-chips">
+                        {tool.capabilities.map((capability) => (
+                          <span className="tag-chip" key={capability}>{capability}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="capability-empty">No capabilities described yet.</p>
+                    )}
+                  </div>
+                  <div>
+                    <div className="field-label">Interfaces</div>
+                    {tool.agentAccess.length > 0 ? (
+                      <div className="access-summary-list">
+                        {tool.agentAccess.map((access) => (
+                          <div className="access-summary" key={access.id}>
+                            <div>
+                              <strong>{access.kind === 'http-api' ? 'HTTP API' : access.kind.toUpperCase()}</strong>
+                              {access.kind === 'mcp' ? ` · ${access.transport}` : ''}
+                              {access.setupRequired ? ' · setup required' : readiness?.checks?.[access.id]?.ok ? ' · answering' : ' · declared ready'}
+                            </div>
+                            <code>{access.entrypoint}</code>
+                            {readiness?.checks?.[access.id] ? (
+                              <p>
+                                {readiness.checks[access.id].ok ? 'Answered' : 'Did not answer'} {formatRelativeTime(readiness.checks[access.id].checkedAt)}: {readiness.checks[access.id].detail}
+                              </p>
+                            ) : (
+                              <p>Not checked yet.</p>
+                            )}
+                            {access.notes ? <p>{access.notes}</p> : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="capability-empty">No agent interface declared.</p>
+                    )}
+                    {readiness ? <p className="readiness-summary">{readiness.summary}</p> : null}
+                  </div>
+                </div>
+              </section>
+            )}
           </div>
         </div>
-
       </>}
 
-      {showTail && logs.length > 0 ? (
-        <section className="panel" aria-labelledby="recent-output-title">
+      {section === 'runs' && (
+        <section className="panel tool-run-output">
           <div className="panel-header">
-            <h2 className="panel-title" id="recent-output-title">
-              {status === 'error' ? 'Last output' : 'Recent output'}
-            </h2>
-            <Link className="btn btn-quiet btn-sm" to={`/tools/${encodeURIComponent(toolId)}/runs`}>
-              View all output
-            </Link>
-          </div>
-          <div className="panel-body">
-            <LogTail lines={logs} />
-          </div>
-        </section>
-      ) : null}
-
-      {section === 'overview' && <section className="panel">
-        <div className="panel-header"><h2 className="panel-title">Last run</h2></div>
-        <div className="panel-body stack">
-          {receipts[0] ? <><strong>{receipts[0].outcome.replaceAll('_', ' ')} · {formatRelativeTime(receipts[0].startedAt)}</strong><p>{receipts[0].message || 'No additional status message.'}</p><p className="muted">Started by {launchOriginLabel(receipts[0].startedBy) || 'Shelf'}{receipts[0].durationMs === undefined ? '' : ` · ${(receipts[0].durationMs / 1000).toFixed(1)} seconds`}</p></> : <p>No run recorded yet. Launch the tool to check how it behaves.</p>}
-          <Link className="btn btn-quiet btn-sm" to={`/tools/${toolId}/runs`}>View runs and output</Link>
-          {receiptError && <p role="alert">{receiptError} <button className="btn" onClick={() => void refreshReceipts()}>Retry history</button></p>}
-        </div>
-      </section>}
-      {isDeveloper && section === 'overview' ? (
-      <section className="panel">
-        <div className="panel-header">
-          <h2 className="panel-title">Capability intelligence</h2>
-          {readiness ? (
-            <span className={`readiness-badge is-${readiness.state}`}>
-              {readiness.state.replace('_', ' ')}
-            </span>
-          ) : null}
-          {tool.agentAccess.length > 0 && window.shelf?.checkToolAccess ? (
+            <h2 className="panel-title" id="run-output" tabIndex={-1}><Terminal size={16} aria-hidden /> Run output</h2>
             <button
               type="button"
-              className="btn btn-sm"
-              disabled={checkingAccess}
-              title="Tries each interface once: starts its MCP server and asks for its tool list, sends one request to its HTTP API, and looks up its CLI without running it."
-              onClick={() => {
-                const checkedId = tool.id
-                setCheckingAccess(true)
-                void window.shelf.checkToolAccess(checkedId)
-                  .then((result) => { if (latestToolId.current === checkedId) setReadiness(result) })
-                  .catch(() => setActionError('Could not check the agent interfaces. Try again.'))
-                  .finally(() => setCheckingAccess(false))
-              }}
+              className="btn btn-quiet btn-sm"
+              onClick={() => void run(async () => {
+                const report = await window.shelf.getErrorReport(toolId, selectedRun || receipts[0]?.id)
+                if (report) setReportPreview(report)
+              })}
             >
-              {checkingAccess ? 'Checking…' : 'Check now'}
+              Prepare report for your AI tool
             </button>
-          ) : null}
-        </div>
-        <div className="panel-body capability-detail-grid">
-          <div>
-            <div className="field-label">Capabilities</div>
-            {tool.capabilities.length > 0 ? (
-              <div className="capability-chips">
-                {tool.capabilities.map((capability) => (
-                  <span className="tag-chip" key={capability}>{capability}</span>
-                ))}
-              </div>
-            ) : (
-              <p className="capability-empty">No capabilities described yet.</p>
-            )}
-          </div>
-          <div>
-            <div className="field-label">Agent access</div>
-            {tool.agentAccess.length > 0 ? (
-              <div className="access-summary-list">
-                {tool.agentAccess.map((access) => (
-                  <div className="access-summary" key={access.id}>
-                    <div>
-                      <strong>{access.kind === 'http-api' ? 'HTTP API' : access.kind.toUpperCase()}</strong>
-                      {access.kind === 'mcp' ? ` · ${access.transport}` : ''}
-                      {access.setupRequired ? ' · setup required' : readiness?.checks?.[access.id]?.ok ? ' · answering' : ' · declared ready'}
-                    </div>
-                    <code>{access.entrypoint}</code>
-                    {readiness?.checks?.[access.id] ? (
-                      <p>
-                        {readiness.checks[access.id].ok ? 'Answered' : 'Did not answer'} {formatRelativeTime(readiness.checks[access.id].checkedAt)}: {readiness.checks[access.id].detail}
-                      </p>
-                    ) : (
-                      <p>Not checked yet.</p>
-                    )}
-                    {access.notes ? <p>{access.notes}</p> : null}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="capability-empty">Manual use only; no agent interface is declared.</p>
-            )}
-            {readiness ? <p className="readiness-summary">{readiness.summary}</p> : null}
-          </div>
-        </div>
-      </section>
-      ) : null}
-
-      {section === 'runs' && (
-        <section className="panel">
-          <div className="panel-header">
-            <h2 className="panel-title" id="run-output" tabIndex={-1}>Run output</h2>
-            <button className="btn btn-quiet btn-sm" onClick={() => void run(async () => { const report = await window.shelf.getErrorReport(toolId, selectedRun || receipts[0]?.id); if (report) setReportPreview(report) })}>Prepare report for your AI tool</button>
           </div>
           <div className="panel-body run-output-body">
             <div className="run-output-controls">
               <label className="run-output-select">
                 <span className="field-label">Run</span>
                 <select className="field-input" value={selectedRun} onChange={(event) => setSelectedRun(event.target.value)}>
-                  <option value="">Latest output (live when running)</option>
+                  <option value="">{status === 'running' || status === 'starting' ? 'Latest output (live)' : 'Latest output'}</option>
+                  {selectedRun && !receipts.some((receipt) => receipt.id === selectedRun) && (
+                    <option value={selectedRun}>Selected run · {selectedRun}</option>
+                  )}
                   {receipts.map((receipt) => <option key={receipt.id} value={receipt.id}>{new Date(receipt.startedAt).toLocaleString()} · {receipt.outcome}</option>)}
                 </select>
               </label>
-              <button type="button" className="btn btn-quiet btn-sm" onClick={reloadLogs}>Refresh output</button>
+              <button type="button" className="btn btn-quiet btn-sm" onClick={reloadLogs}><RefreshCw size={13} aria-hidden /> Refresh output</button>
             </div>
             {logError && <p role="alert">{logError}</p>}
-            <LogPanel lines={logs} />
+            <LogPanel lines={logs} timestamps historical={Boolean(selectedRun)} />
           </div>
         </section>
       )}
-      {section === 'overview' && (
-        <section className="panel">
-          <div className="panel-header">
-            <h2 className="panel-title">Configuration</h2>
-          </div>
-          <div className="panel-body stack">
-            <div><div className="field-label">Effective design profile</div>{design.profile ? <><Link to={`/design/${design.profile.id}`}>{design.profile.name}</Link><p className="muted">{design.via === 'default' ? 'Shelf default' : `Inherited from ${collections.find((collection) => collection.id === design.collectionId)?.name || 'collection'}`}. This is the profile agents receive when resolving this tool’s design context.</p></> : <p>No profile applies. Bind one to this tool’s collection or choose a default in <Link to="/design">Design profiles</Link>.</p>}</div>
-            <div>
-              <div className="field-label">Launch command</div>
-              <code style={{ color: 'var(--brand-strong)', fontSize: '0.86em' }}>
-                {tool.launchCommand}
-              </code>
-            </div>
-            {tool.stopCommand ? (
-              <div>
-                <div className="field-label">Stop command</div>
-                <code style={{ color: 'var(--muted)', fontSize: '0.86em' }}>
-                  {tool.stopCommand}
-                </code>
-              </div>
-            ) : null}
-            {tool.projectPath ? (
-              <div>
-                <div className="field-label">Project folder</div>
-                <p style={{ margin: '0.25rem 0 0', color: 'var(--muted)', fontSize: '0.9rem' }}>
-                  {tool.projectPath}
-                </p>
-              </div>
-            ) : null}
-            {isDeveloper || designMd?.found ? (
-            <div>
-              <div className="field-label">Design system</div>
-              {designMd?.found && designMd.path ? (
-                <div style={{ marginTop: '0.35rem' }}>
-                  <p style={{ margin: 0, color: 'var(--muted)', fontSize: '0.9rem' }}>
-                    DESIGN.md found
-                  </p>
-                  <p
-                    style={{
-                      margin: '0.25rem 0 0.5rem',
-                      color: 'var(--subtle)',
-                      fontSize: '0.8rem',
-                      wordBreak: 'break-all',
-                    }}
-                  >
-                    {designMd.path}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-quiet btn-sm"
-                    onClick={() => void run(() => window.shelf.openPath(designMd.path!))}
-                  >
-                    Reveal DESIGN.md
-                  </button>
-                </div>
-              ) : (
-                <p style={{ margin: '0.25rem 0 0', color: 'var(--subtle)', fontSize: '0.85rem' }}>
-                  No project-local DESIGN.md detected.
-                </p>
-              )}
-            </div>
-            ) : null}
-            {tool.source ? (
-              <div>
-                <div className="field-label">Shared from</div>
-                <p style={{ margin: '0.25rem 0 0', color: 'var(--muted)', fontSize: '0.9rem', overflowWrap: 'anywhere' }}>
-                  {tool.source.kind === 'git' ? (
-                    <code style={{ fontSize: '0.85em' }}>{tool.source.repo}</code>
-                  ) : (
-                    'A bundle (.zip)'
-                  )}
-                </p>
-                <p style={{ margin: '0.25rem 0 0', color: 'var(--subtle)', fontSize: '0.8rem' }}>
-                  Added {formatRelativeTime(tool.source.addedAt)}
-                  {tool.source.updatedAt ? ` · updated ${formatRelativeTime(tool.source.updatedAt)}` : ''}
-                  {tool.source.ref ? ` · ${tool.source.ref.slice(0, 10)}` : ''}
-                </p>
-                {tool.source.kind === 'git' ? (
-                  <button
-                    type="button"
-                    className="btn btn-quiet btn-sm"
-                    style={{ marginTop: '0.5rem' }}
-                    disabled={busy}
-                    onClick={() => setUpdatesOpen(true)}
-                  >
-                    Check for updates
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-            {tool.url ? (
-              <div>
-                <div className="field-label">Local URL</div>
-                <p style={{ margin: '0.25rem 0 0', color: 'var(--muted)', fontSize: '0.9rem' }}>
-                  {tool.url}
-                  {tool.port ? ` · port ${tool.port}` : ''}
-                </p>
-              </div>
-            ) : null}
-            {tool.notes ? (
-              <div>
-                <div className="field-label">Notes</div>
-                <p style={{ margin: '0.25rem 0 0', color: 'var(--muted)', whiteSpace: 'pre-wrap' }}>
-                  {tool.notes}
-                </p>
-              </div>
-            ) : isDeveloper ? (
-              <div className="warning-card">
-                No operating notes yet. Capture inputs, common errors, and the last known
-                working configuration when you edit this tool.
-              </div>
-            ) : null}
-          </div>
-        </section>
-      )}
-
       <UpdateSheet tool={current} open={updatesOpen} onClose={() => setUpdatesOpen(false)} />
       <ShareWithTeamDialog
         tool={current}
@@ -800,9 +645,9 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
         onClose={() => setPhoneOpen(false)}
       />
 
-      {section === 'runs' && <section className="panel">
+      {section === 'runs' && <section className="panel tool-run-history">
         <div className="panel-header">
-          <h2 className="panel-title">Run history</h2>
+          <h2 className="panel-title"><History size={16} aria-hidden /> Run history</h2>
           {receipts.length > 0 ? (
             <button
               type="button"
@@ -828,11 +673,10 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
           <ReceiptHistory
             receipts={receipts}
             onInspect={(receipt) => { setSelectedRun(receipt.id); document.getElementById('run-output')?.focus() }}
-            emptyLabel="No launches recorded yet. Launch this tool to start its history."
+            emptyLabel={receiptsLoading ? 'Loading run history…' : 'No saved runs for this tool.'}
           />
         </div>
       </section>}
-      {section === 'overview' && <ToolEnvironmentPanel key={tool.id} tool={tool} />}
       <DiagnosticReportDialog report={reportPreview} onClose={() => setReportPreview(null)} onCopied={() => {
         setReportCopied(true)
         window.setTimeout(() => setReportCopied(false), 2400)

@@ -10,8 +10,8 @@ export function registerCollectionsIpc(ctx: IpcContext): void {
   handle('collections:list', () => store.listCollections())
   // Any GUI save adopts the collection: an agent draft becomes user-owned
   // and shelf_upsert_collection can no longer touch it.
-  handle('collections:save', (_e, collection) =>
-    store.saveCollection(adoptCollection(collection)),
+  handle('collections:save', (_e, collection, expectedUpdatedAt) =>
+    store.saveCollection(adoptCollection(collection), expectedUpdatedAt),
   )
   handle('collections:delete', (_e, id) => {
     store.deleteCollection(id)

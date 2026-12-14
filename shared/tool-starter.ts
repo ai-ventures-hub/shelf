@@ -21,7 +21,7 @@ import { flattenTokens, type FlatToken } from './design-tokens'
 import type { DesignProfileStore } from './design-profile-store'
 import type { LibraryStore } from './library-store'
 import { isPortFree } from './ports'
-import { folderNameFor } from './tool-manifest'
+import { folderNameFor } from './folder-name'
 import { stripInvisibleChars } from './types'
 
 /** Constant on purpose: it is passed to a shell, so no user text goes in it. */
@@ -423,7 +423,7 @@ function indexHtml(input: StarterFileInput): string {
       <p class="eyebrow">New tool</p>
       <h1>${escapeHtml(input.name)}</h1>
       <p class="idea">${escapeHtml(input.idea).replace(/\n+/g, '<br />')}</p>
-      <p class="status">Your agent is building this tool. Reload this page when it says it is done.</p>
+      <p class="status">Starter project · Reload this page to see saved changes.</p>
     </main>
   </body>
 </html>
@@ -433,9 +433,9 @@ function indexHtml(input: StarterFileInput): string {
 /** Aliases cover profiles named in Shelf's vocabulary and common alternatives. */
 const STYLES_CSS = `:root {
   --bg: var(--color-surface, var(--color-background, var(--color-bg, #f7f7f8)));
-  --card: var(--color-panel, var(--color-card, #ffffff));
+  --card: var(--color-panel, var(--color-card, var(--bg)));
   --ink: var(--color-ink, var(--color-text, #1b1d22));
-  --muted: var(--color-muted, var(--color-text-muted, #5c6470));
+  --muted: var(--color-muted, var(--color-text-muted, var(--ink)));
   --line: var(--color-line, var(--color-border, #dcdfe5));
   --brand: var(--color-brand, var(--color-primary, var(--color-accent, #3d5ce0)));
   --font: var(--typography-font-family-app, var(--typography-font-family-body, ui-sans-serif, system-ui, sans-serif));
@@ -465,11 +465,21 @@ body {
 
 .eyebrow {
   margin: 0 0 8px;
-  color: var(--brand);
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.8rem;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.eyebrow::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--brand);
 }
 
 h1 {

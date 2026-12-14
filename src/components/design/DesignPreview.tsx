@@ -235,6 +235,8 @@ export function DesignPreview({
       '--dp-on-brand': color('on-brand') ?? '#ffffff',
       '--dp-radius': dimension('radius-card', 'radius') ?? '12px',
       '--dp-radius-sm': dimension('radius-control', 'radius-sm') ?? '8px',
+      '--dp-bold': String(resolved.get('typography.font-weight.bold') ?? 700),
+      '--dp-regular': String(resolved.get('typography.font-weight.regular') ?? 400),
       '--dp-font-app': font('app', 'Inter, system-ui, sans-serif'),
       '--dp-font-mono': font('mono', 'ui-monospace, monospace'),
     }
@@ -253,7 +255,7 @@ export function DesignPreview({
     <aside className="design-preview-pane">
       <section className="panel">
         <header className="panel-header">
-          <h2 className="panel-title">Preview</h2>
+          <h2 className="panel-title">Live preview</h2>
           <div className="design-mode-toggle" role="group" aria-label="Preview mode">
             {(['light', 'dark'] as const).map((m) => (
               <button
@@ -278,19 +280,18 @@ export function DesignPreview({
             )}
             <strong>{name.trim() || 'Untitled'}</strong>
           </header>
-          <h3 className="dp-display">Make it feel like yours</h3>
+          <h3 className="dp-display">Project library</h3>
           <p className="dp-body">
-            Body copy set in the app font. <span className="dp-muted">Muted text carries the
-            secondary voice.</span>
+            Organize your tools into collections. <span className="dp-muted">Changes save automatically.</span>
           </p>
           <div className="dp-buttons">
-            <span className="dp-btn dp-btn-primary">Primary</span>
-            <span className="dp-btn dp-btn-quiet">Quiet</span>
-            <span className="dp-btn dp-btn-danger">Danger</span>
+            <span className="dp-btn dp-btn-primary">New project</span>
+            <span className="dp-btn dp-btn-quiet">Edit</span>
+            <span className="dp-btn dp-btn-danger">Remove</span>
           </div>
           <div className="dp-card">
-            <strong>Card title</strong>
-            <span className="dp-mono">npx create-anything</span>
+            <strong>Image converter</strong>
+            <span className="dp-mono">npm run dev</span>
           </div>
           <div className="dp-palette-row">
             {colorChips.map((chip) => (
@@ -298,7 +299,7 @@ export function DesignPreview({
                 key={chip.name}
                 className="dp-chip"
                 title={chip.name}
-                style={{ background: chip.value }}
+                style={{ backgroundColor: chip.value }}
               />
             ))}
           </div>

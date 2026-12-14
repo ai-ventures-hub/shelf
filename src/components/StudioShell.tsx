@@ -1,5 +1,5 @@
 import { VerificationActivity } from './VerificationActivity'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Command, Plus } from 'lucide-react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLibrary } from '../hooks/useLibrary'
@@ -9,6 +9,7 @@ import { useDesignProfiles } from '../hooks/useDesignProfiles'
 import { STARTER_TOKENS } from '../lib/designTokens'
 import { usePrefs } from '../hooks/usePrefs'
 import { useUiMode } from '../hooks/useUiMode'
+import { CollectionEditor } from './CollectionEditor'
 import { NamePromptDialog } from './NamePromptDialog'
 import { QuickOpen } from './QuickOpen'
 import { onAddSharedRequest, type AddSharedRequest } from '../lib/sharingEvents'
@@ -177,7 +178,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
   const settingsSearch = pathname === '/settings' ? search : ''
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [pathname, settingsSearch])
   const navigate = useNavigate()
-  const { tools, collections, states, saveCollection } = useLibrary()
+  const { tools, collections, states } = useLibrary()
   const { drafts } = useToolDrafts()
   const { prefs, updatePrefs } = usePrefs()
   const { isDeveloper } = useUiMode()
@@ -191,6 +192,9 @@ export function StudioShell({ children }: { children: ReactNode }) {
     currentWidth: number
   } | null>(null)
   const collapsed = prefs.sidebarCollapsed
+  const [quickOpen, setQuickOpen] = useState(false)
+  useEffect(() => window.shelf?.onQuickOpen(() => setQuickOpen((open) => !open)), [])
+
   // Electron has no window.prompt — use an in-app dialog instead.
   const [collectionPromptOpen, setCollectionPromptOpen] = useState(false)
   const [designPromptOpen, setDesignPromptOpen] = useState(false)
@@ -291,19 +295,6 @@ export function StudioShell({ children }: { children: ReactNode }) {
     if (projectPath) navigate('/tools/new', { state: { projectPath } })
   }
 
-  async function createCollection(name: string) {
-    const now = new Date().toISOString()
-    const saved = await saveCollection({
-      id: crypto.randomUUID(),
-      name: name.trim(),
-      toolIds: [],
-      createdAt: now,
-      updatedAt: now,
-    })
-    setCollectionPromptOpen(false)
-    navigate(`/collections/${saved.id}`)
-  }
-
   async function createDesignProfile(name: string) {
     const saved = await saveDesignProfile({ name: name.trim(), tokens: STARTER_TOKENS })
     setDesignPromptOpen(false)
@@ -357,6 +348,20 @@ export function StudioShell({ children }: { children: ReactNode }) {
             )}
           </button>
         </div>
+
+        <button
+          type="button"
+          className="nav-item quick-open-trigger"
+          aria-label="Quick Open"
+          aria-haspopup="dialog"
+          aria-keyshortcuts="Meta+K"
+          title="Quick Open (⌘K)"
+          onClick={() => setQuickOpen(true)}
+        >
+          <Command size={16} aria-hidden />
+          <NavLabel collapsed={collapsed}>Quick Open</NavLabel>
+          {!collapsed && <kbd aria-hidden>⌘K</kbd>}
+        </button>
 
         <nav className="nav" aria-label="Primary">
           {!collapsed ? <p className="nav-label">Library</p> : null}
@@ -561,6 +566,8 @@ export function StudioShell({ children }: { children: ReactNode }) {
 
       {/* Global ⌘K palette — mounted once so it works from every route. */}
       <QuickOpen
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
         onRequestNewCollection={() => setCollectionPromptOpen(true)}
         onRequestNewDesignProfile={() => setDesignPromptOpen(true)}
       />
@@ -578,15 +585,12 @@ export function StudioShell({ children }: { children: ReactNode }) {
         </Suspense>
       ) : null}
 
-      <NamePromptDialog
-        open={collectionPromptOpen}
-        title="New collection"
-        label="Collection name"
-        placeholder="e.g. Client tools"
-        confirmLabel="Create"
-        onCancel={() => setCollectionPromptOpen(false)}
-        onConfirm={createCollection}
-      />
+      {collectionPromptOpen && (
+        <CollectionEditor onClose={() => setCollectionPromptOpen(false)} onSaved={saved => {
+          setCollectionPromptOpen(false)
+          navigate(`/collections/${encodeURIComponent(saved.id)}`)
+        }} />
+      )}
       <NamePromptDialog
         open={designPromptOpen}
         title="New design profile"
@@ -609,7 +613,8 @@ export function AddToolButton({ compact = false }: { compact?: boolean }) {
       aria-label="Add tool"
       title="Add tool"
     >
-      {compact ? <Plus size={17} aria-hidden /> : 'Add tool'}
+      <Plus size={16} aria-hidden />
+      {!compact && 'Add tool'}
     </Link>
   )
 }

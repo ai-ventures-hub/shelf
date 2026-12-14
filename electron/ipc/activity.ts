@@ -22,7 +22,7 @@ export function registerActivityIpc(ctx: IpcContext): void {
       },
     })
   })
-  handle('drafts:reject', (_e, id) => {
-    toolDrafts.delete(id)
+  handle('drafts:reject', (_e, id, expectedUpdatedAt) => {
+    toolDrafts.delete(id, expectedUpdatedAt)
   })
 }

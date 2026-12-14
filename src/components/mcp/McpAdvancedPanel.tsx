@@ -1,4 +1,6 @@
+import { ChevronDown, SquareTerminal } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import type { McpClientKind } from '../../lib/mcpConnectionStatus'
 import {
   CLIENTS,
   SHELF_URL_EXAMPLES,
@@ -7,36 +9,12 @@ import {
 
 const ADVANCED_KEY = 'shelf.mcp.advancedOpen'
 
-/** Stroke chevron matching sidebar NavIcon weight — unicode ▸/▾ is too faint. */
-function ChevronIcon({ open }: { open: boolean }) {
-  return (
-    <svg
-      className="mcp-advanced-chevron"
-      width={18}
-      height={18}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      {open ? (
-        <path d="M6 9l6 6 6-6" />
-      ) : (
-        <path d="M9 6l6 6-6 6" />
-      )}
-    </svg>
-  )
-}
-
 export function McpAdvancedPanel({
   serverPath,
   configPaths,
 }: {
   serverPath: string
-  configPaths: { claude?: string; cursor?: string; codex?: string }
+  configPaths: Partial<Record<McpClientKind, string>>
 }) {
   const [open, setOpen] = useState(() => {
     try {
@@ -76,25 +54,26 @@ export function McpAdvancedPanel({
   }
 
   return (
-    <section className="mcp-advanced">
+    <section className="panel">
       <button
         type="button"
         className="mcp-advanced-toggle"
         aria-expanded={open}
         onClick={toggle}
       >
-        <span>Advanced</span>
-        <ChevronIcon open={open} />
+        <SquareTerminal size={17} aria-hidden /> Advanced setup
+        <ChevronDown size={16} className="mcp-advanced-chevron" aria-hidden />
       </button>
 
       {open ? (
         <div className="mcp-advanced-body stack">
           <div>
-            <h3 className="mcp-advanced-heading">MCP server endpoint</h3>
-            <pre className="code-block">{serverPath}</pre>
+            <h3 className="mcp-advanced-heading">MCP server path</h3>
+            <pre className="code-block">{serverPath || 'Server path unavailable. Refresh status to try again.'}</pre>
             <button
               type="button"
               className="btn btn-quiet btn-sm"
+              disabled={!serverPath}
               onClick={() => void copy('path', serverPath)}
             >
               {copied === 'path' ? 'Copied' : 'Copy path'}
@@ -109,6 +88,9 @@ export function McpAdvancedPanel({
                   <strong>Claude</strong> — <code>{configPaths.claude}</code>
                 </li>
               ) : null}
+              {configPaths['claude-code'] && (
+                <li><strong>Claude Code</strong> — <code>{configPaths['claude-code']}</code></li>
+              )}
               {configPaths.cursor ? (
                 <li>
                   <strong>Cursor</strong> — <code>{configPaths.cursor}</code>
@@ -151,15 +133,14 @@ export function McpAdvancedPanel({
           <div>
             <h3 className="mcp-advanced-heading">Manual client setup</h3>
             <div className="mcp-advanced-guides">
-              <div className="mcp-advanced-guide-tabs" role="tablist" aria-label="Clients">
+              <div className="mcp-advanced-guide-tabs" role="group" aria-label="Clients">
                 {CLIENTS.map((c) => (
                   <button
                     key={c.id}
                     type="button"
-                    role="tab"
-                    aria-selected={guideId === c.id}
+                    aria-pressed={guideId === c.id}
                     className={`mcp-guide-tab${guideId === c.id ? ' is-active' : ''}`}
-                    onClick={() => setGuideId(c.id)}
+                    onClick={() => { setGuideId(c.id); setCopied(null) }}
                   >
                     {c.name}
                   </button>
@@ -171,10 +152,11 @@ export function McpAdvancedPanel({
                 ))}
               </ol>
               <div className="field-label">{guide.configLabel}</div>
-              <pre className="code-block">{guide.config(serverPath)}</pre>
+              <pre className="code-block">{serverPath ? guide.config(serverPath) : 'Server path unavailable.'}</pre>
               <button
                 type="button"
                 className="btn btn-quiet btn-sm"
+                disabled={!serverPath}
                 onClick={() => void copy('config', guide.config(serverPath))}
               >
                 {copied === 'config' ? 'Copied' : 'Copy config'}

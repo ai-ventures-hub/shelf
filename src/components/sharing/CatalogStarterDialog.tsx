@@ -28,8 +28,7 @@ export function CatalogStarterDialog({ tools, onClose }: { tools: Tool[]; onClos
         {!draft ? (
           <>
             <p>
-              Choose tools to share. Shelf generates the catalog file; you control the Git
-              repository and who can read it.
+              Choose tools for a local catalog file. You decide when and where to publish it.
             </p>
             <label className="field">
               <span className="field-label">Team name</span>
@@ -45,6 +44,7 @@ export function CatalogStarterDialog({ tools, onClose }: { tools: Tool[]; onClos
             <fieldset disabled={busy}>
               <legend>Include tools (optional)</legend>
               <div className="catalog-tool-options">
+                {!tools.length && <p className="muted">Your library is empty. You can still create an empty catalog.</p>}
                 {tools.map((tool) => (
                   <label key={tool.id}>
                     <input
@@ -99,7 +99,7 @@ export function CatalogStarterDialog({ tools, onClose }: { tools: Tool[]; onClos
                 <ol>
                   <li>Put this file at the root of a Git repository your team can read.</li>
                   <li>Commit and push it with your Git client or coding agent.</li>
-                  <li>Paste the repository URL into “Open an existing team catalog.”</li>
+                  <li>In Team Tools, choose Add catalog and paste the repository URL.</li>
                 </ol>
                 <button
                   className="btn"

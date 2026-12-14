@@ -1,3 +1,4 @@
+import { gapReviewPath } from '../lib/gapLinks'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Sparkles } from 'lucide-react'
 import type { GapResolveSuggestion } from '../types'
@@ -17,7 +18,7 @@ export function SuggestionGridCard({
   compact?: boolean
 }) {
   if (compact) return (
-    <Link to="/gaps" className="tool-card tool-card-compact" data-suggestion
+    <Link to={gapReviewPath(suggestion.gapId)} className="tool-card tool-card-compact" data-suggestion
       title={suggestion.matched.join(', ')}
       aria-label={`Tool suggestion: ${suggestion.toolName}. ${suggestion.matched.join(', ')}. Review and decide.`}>
       <div className="tool-card-top">
@@ -32,7 +33,7 @@ export function SuggestionGridCard({
   )
   return (
     <Link
-      to="/gaps"
+      to={gapReviewPath(suggestion.gapId)}
       className="tool-card"
       data-suggestion
       aria-label={`Tool suggestion: ${suggestion.toolName}. Review and decide.`}
@@ -73,7 +74,7 @@ export function SuggestionListRow({
   return (
     <tr>
       <td>
-        <Link to="/gaps" className="tool-list-name">
+        <Link to={gapReviewPath(suggestion.gapId)} className="tool-list-name">
           <span className="tool-icon tool-icon-sm suggestion-tile" aria-hidden>
             <Sparkles size={15} />
           </span>
@@ -98,7 +99,7 @@ export function SuggestionListRow({
       <td className="tabular">—</td>
       <td className="tool-list-actions">
         <div className="tool-list-actions-row">
-          <Link className="btn btn-primary btn-sm" to="/gaps">
+          <Link className="btn btn-primary btn-sm" to={gapReviewPath(suggestion.gapId)}>
             Review
           </Link>
         </div>

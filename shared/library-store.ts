@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { nextRevision } from './revision'
 import path from 'node:path'
 import { storedToolSchema, storedCollectionSchema, FutureLibraryVersionError } from './library-validation'
 import { isHttpUrl } from './tool-validation'
@@ -158,8 +159,8 @@ export class LibraryStore {
     )
   }
 
-  save(input: Tool): Tool {
-    return withFileLockSync(this.filePath, () => this.saveLocked(input))
+  save(input: Tool, mode?: 'create' | 'update'): Tool {
+    return withFileLockSync(this.filePath, () => this.saveLocked(input, mode))
   }
 
   patch(id: string, changes: Partial<Tool>, expectedRevision?: string): Tool {
@@ -171,15 +172,16 @@ export class LibraryStore {
     })
   }
 
-  private saveLocked(input: Tool): Tool {
+  private saveLocked(input: Tool, mode?: 'create' | 'update'): Tool {
     storedToolSchema.parse(input)
     const data = this.read()
-    const previousTime = Date.parse(data.tools.find((t) => t.id === input.id)?.updatedAt || '')
-    const now = new Date(Math.max(Date.now(), Number.isFinite(previousTime) ? previousTime + 1 : 0)).toISOString()
     const existing = data.tools.findIndex((t) => t.id === input.id)
 
     const nextCapabilities = normalizeCapabilities(input.capabilities)
     const previous = existing >= 0 ? data.tools[existing] : undefined
+    const now = nextRevision(previous?.updatedAt)
+    if (mode === 'update' && !previous) throw new Error('This tool was removed. Your edits have not been saved.')
+    if (mode === 'create' && previous) throw new Error('A tool with this ID already exists.')
     if (previous && input.updatedAt !== previous.updatedAt) {
       throw new Error('This tool changed in another window or agent. Your edits are still here. Reload the latest version before saving.')
     }
@@ -243,9 +245,8 @@ export class LibraryStore {
       data.tools = data.tools.filter((t) => t.id !== id)
       // Only collections that held the tool changed. Stamping every
       // collection made unrelated ones look edited at the same instant.
-      const now = new Date().toISOString()
       data.collections = data.collections.map((c) => c.toolIds.includes(id)
-        ? { ...c, toolIds: c.toolIds.filter((tid) => tid !== id), updatedAt: now }
+        ? { ...c, toolIds: c.toolIds.filter((tid) => tid !== id), updatedAt: nextRevision(c.updatedAt) }
         : c)
       this.write(data)
     })
@@ -259,12 +260,11 @@ export class LibraryStore {
     withFileLockSync(this.filePath, () => {
       const data = this.read()
       let dirty = false
-      const now = new Date().toISOString()
       data.collections = data.collections.map((c) => {
         if (c.designProfileId !== profileId) return c
         dirty = true
         const { designProfileId: _removed, ...rest } = c
-        return { ...rest, updatedAt: now }
+        return { ...rest, updatedAt: nextRevision(c.updatedAt) }
       })
       if (dirty) this.write(data)
     })
@@ -288,9 +288,12 @@ export class LibraryStore {
     return this.read().collections.find((c) => c.id === id)
   }
 
-  saveCollection(input: SaveCollectionInput): Collection {
+  saveCollection(input: SaveCollectionInput, expectedUpdatedAt?: string): Collection {
     return withFileLockSync(this.filePath, () => {
       const data = this.read()
+      if (expectedUpdatedAt !== undefined && data.collections.find(c => c.id === input.id)?.updatedAt !== expectedUpdatedAt) {
+        throw new Error('This collection changed or was removed. Reopen it to review the latest version.')
+      }
       const collection = this.applyCollectionSave(data, input)
       this.write(data)
       return collection
@@ -404,9 +407,9 @@ export class LibraryStore {
     data: LibraryFile,
     input: SaveCollectionInput,
   ): Collection {
-    const now = new Date().toISOString()
     const existing = data.collections.findIndex((c) => c.id === input.id)
     const previous = existing >= 0 ? data.collections[existing] : undefined
+    const now = nextRevision(previous?.updatedAt)
     const knownToolIds = new Set(data.tools.map((t) => t.id))
 
     // Write intent → stored value: 'user' adopts (clears), 'agent' marks,

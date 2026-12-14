@@ -1,194 +1,146 @@
-/**
- * One-time first-launch onboarding. Fully skippable — finishing (or skipping
- * through) marks prefs.onboardingCompletedVersion and sends the survey once
- * via the main process (see electron/onboarding-relay.ts). Never blocks on
- * the network and never shows a delivery error.
- */
+import { ArrowRight, AudioLines, FileText, Image, Layers, Palette, SquareTerminal } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { usePrefs } from '../../hooks/usePrefs'
-import type { OnboardingSubmissionInput } from '../../types'
+import { useAppUpdate } from '../../hooks/useAppUpdate'
+import type { OnboardingSubmissionInput, UiPrefs } from '../../types'
 import { ShelfMark } from '../ShelfMark'
 import { OnboardingStep } from './OnboardingStep'
 import { CHOICE_STEPS, TOTAL_STEPS, type ChoiceAnswerKey } from './steps'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
 type Answers = Record<ChoiceAnswerKey, string[]>
+export type Completion = Pick<UiPrefs, 'onboardingCompletedVersion' | 'uiMode'>
 
-const EMPTY_ANSWERS: Answers = {
-  firstShelve: [],
-  persona: [],
-  heardFrom: [],
-  agents: [],
-}
-
-export function OnboardingFlow() {
-  const { updatePrefs } = usePrefs()
-  const [stepIndex, setStepIndex] = useState(0)
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
-  const [emailError, setEmailError] = useState(false)
-  const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS)
-  const [finishing, setFinishing] = useState(false)
-  const headingRef = useRef<HTMLHeadingElement>(null)
-
-  useEffect(() => {
-    if (stepIndex === 0) headingRef.current?.focus()
-  }, [stepIndex])
-
-  async function finish(finalAnswers: Answers, skippedContact: boolean) {
-    if (finishing) return
-    setFinishing(true)
-    const trimmedEmail = email.trim().toLowerCase()
-    const input: OnboardingSubmissionInput = {
-      name: skippedContact ? undefined : name.trim() || undefined,
-      email: skippedContact ? undefined : trimmedEmail || undefined,
-      answers: {
-        firstShelve: finalAnswers.firstShelve[0],
-        persona: finalAnswers.persona[0],
-        heardFrom: finalAnswers.heardFrom[0],
-        agents: finalAnswers.agents,
-      },
-      skippedContact: skippedContact || !trimmedEmail,
-    }
-    let version = 'unknown'
-    try {
-      const result = await window.shelf.submitOnboarding(input)
-      version = result.appVersion
-    } catch {
-      // Delivery is best-effort; never trap the user in onboarding.
-    }
-    // Only clear vibe-coder signals opt into simple mode; ambiguous or
-    // skipped answers keep the full developer experience.
-    const simple =
-      finalAnswers.persona[0] === 'AI-powered builder' ||
-      (!finalAnswers.persona[0] &&
-        finalAnswers.agents.includes('I’m just getting started'))
-    await updatePrefs({
-      onboardingCompletedVersion: version,
-      uiMode: simple ? 'simple' : 'developer',
-    })
-  }
-
-  function advance(next: number, finalAnswers: Answers = answers) {
-    if (next >= TOTAL_STEPS) {
-      void finish(finalAnswers, false)
-      return
-    }
-    setStepIndex(next)
-  }
-
-  function submitContact(e: FormEvent) {
-    e.preventDefault()
-    const trimmed = email.trim()
-    if (trimmed && !EMAIL_RE.test(trimmed)) {
-      setEmailError(true)
-      return
-    }
-    setEmailError(false)
-    advance(1)
-  }
-
-  const choiceStep = stepIndex > 0 ? CHOICE_STEPS[stepIndex - 1] : null
-
+function WelcomeArt() {
   return (
-    <div className="onboarding" role="dialog" aria-modal="true" aria-label="Welcome to Shelf">
-      <div className="onboarding-card">
-        <ShelfMark className="onboarding-mark" />
-        <p className="onboarding-trust">
-          <svg
-            className="onboarding-trust-lock"
-            viewBox="0 0 16 16"
-            aria-hidden
-            focusable="false"
-          >
-            <rect x="3" y="7" width="10" height="7" rx="1.6" fill="currentColor" />
-            <path
-              d="M5.2 7V4.8a2.8 2.8 0 1 1 5.6 0V7"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-            />
-          </svg>
-          Local-first · No account required · Privacy respected
-        </p>
-        {stepIndex === 0 ? (
-          <form className="onboarding-step" onSubmit={submitContact}>
-            <p className="onboarding-progress" aria-live="polite">
-              <span className="onboarding-progress-label">Welcome</span>
-              Step 1 of {TOTAL_STEPS}
-            </p>
-            <h2 ref={headingRef} tabIndex={-1}>
-              Welcome to Shelf
-            </h2>
-            <p className="onboarding-sub">
-              Answer a few quick questions to personalize your experience. No account
-              required. Only these responses are sent once to shelfmcp.com — everything
-              else stays on your Mac.
-            </p>
-            <label className="onboarding-field">
-              <span>Your name</span>
-              <input
-                type="text"
-                value={name}
-                autoFocus
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Optional"
-              />
-            </label>
-            <label className="onboarding-field">
-              <span>Email address</span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value)
-                  setEmailError(false)
-                }}
-                placeholder="Optional — release notes only, no spam"
-                aria-invalid={emailError}
-              />
-            </label>
-            {emailError ? (
-              <p className="onboarding-error" role="alert">
-                That email doesn’t look right — fix it or leave it empty.
-              </p>
-            ) : null}
-            <div className="onboarding-actions">
-              <button
-                type="button"
-                className="onboarding-skip"
-                onClick={() => advance(1)}
-              >
-                Skip
-              </button>
-              <button type="submit" className="onboarding-continue">
-                Continue
-              </button>
-            </div>
-          </form>
-        ) : choiceStep ? (
-          <OnboardingStep
-            step={choiceStep}
-            stepNumber={stepIndex + 1}
-            totalSteps={TOTAL_STEPS}
-            selected={answers[choiceStep.answerKey]}
-            isLast={stepIndex === TOTAL_STEPS - 1}
-            onChange={(values) =>
-              setAnswers((prev) => ({ ...prev, [choiceStep.answerKey]: values }))
-            }
-            onNext={() => advance(stepIndex + 1)}
-            onBack={() => setStepIndex(stepIndex - 1)}
-            onSkip={() => {
-              const cleared = { ...answers, [choiceStep.answerKey]: [] }
-              setAnswers(cleared)
-              advance(stepIndex + 1, cleared)
-            }}
-          />
-        ) : null}
+    <div className="welcome-art">
+      <div className="welcome-brand"><ShelfMark className="onboarding-mark" />Shelf</div>
+      <div className="welcome-shelves" aria-hidden>
+        <div><span><SquareTerminal /></span><span><Image /></span><span><AudioLines /></span></div>
+        <div><span><Layers /></span><span><Palette /></span><span><FileText /></span></div>
+      </div>
+      <div>
+        <strong>Your local tool library</strong>
+        <p>Organize your apps and scripts, launch them together and choose what your agents can use.</p>
       </div>
     </div>
   )
 }
 
-// The gate lives in OnboardingGate.tsx so this flow loads only on first launch.
+export function OnboardingFlow({ onComplete }: { onComplete: (completion: Completion) => void }) {
+  const { state } = useAppUpdate()
+  const [stepIndex, setStepIndex] = useState(0)
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [emailError, setEmailError] = useState(false)
+  const [answers, setAnswers] = useState<Answers>({ firstShelve: [], persona: [], heardFrom: [], agents: [] })
+  const [finishing, setFinishing] = useState(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
+  const choiceStep = CHOICE_STEPS[stepIndex - 1]
+  const isLast = stepIndex === TOTAL_STEPS - 1
+
+  useEffect(() => {
+    document.title = 'Welcome to Shelf'
+    headingRef.current?.focus()
+  }, [stepIndex])
+
+  async function finish(finalAnswers?: Answers) {
+    if (finishing) return
+    setFinishing(true)
+    let version = state?.currentVersion || 'unknown'
+    // Skip survey is local. Only a completed questionnaire goes to the relay.
+    if (finalAnswers) {
+      const input: OnboardingSubmissionInput = {
+        name: name.trim() || undefined,
+        email: email.trim().toLowerCase() || undefined,
+        answers: {
+          firstShelve: finalAnswers.firstShelve[0],
+          persona: finalAnswers.persona[0],
+          heardFrom: finalAnswers.heardFrom[0],
+          agents: finalAnswers.agents,
+        },
+        skippedContact: !name.trim() && !email.trim(),
+      }
+      try {
+        version = (await window.shelf.submitOnboarding(input)).appVersion
+      } catch {
+        // Delivery is best-effort and must not prevent local use.
+      }
+    }
+    const simple = finalAnswers?.persona[0] === 'AI-powered builder' ||
+      (!finalAnswers?.persona[0] && finalAnswers?.agents.includes('I’m just getting started'))
+    onComplete({ onboardingCompletedVersion: version, uiMode: simple ? 'simple' : 'developer' })
+  }
+
+  function submitContact(event: FormEvent) {
+    event.preventDefault()
+    if (email.trim() && !EMAIL_RE.test(email.trim())) {
+      setEmailError(true)
+      emailRef.current?.focus()
+      return
+    }
+    setStepIndex(1)
+  }
+
+  function advance(values: string[]) {
+    const next = { ...answers, [choiceStep.answerKey]: values }
+    setAnswers(next)
+    if (isLast) void finish(next)
+    else setStepIndex(stepIndex + 1)
+  }
+
+  return (
+    <main className="onboarding" aria-label="Welcome to Shelf">
+      <div className="onboarding-card">
+        <WelcomeArt />
+        <section className="welcome-content">
+          <div className="onboarding-progress">
+            <span aria-live="polite">Step {stepIndex + 1} of {TOTAL_STEPS}</span>
+            <button type="button" disabled={finishing} onClick={() => void finish()}
+              title="Open Shelf without sending survey responses">Skip survey</button>
+          </div>
+          <div className="welcome-meter" aria-hidden>
+            {Array.from({ length: TOTAL_STEPS }, (_, i) => <span key={i} data-active={i <= stepIndex} />)}
+          </div>
+          <h1 tabIndex={-1} ref={headingRef}>{choiceStep?.title ?? 'Welcome to Shelf'}</h1>
+          {choiceStep ? (
+            <OnboardingStep
+              step={choiceStep}
+              selected={answers[choiceStep.answerKey]}
+              isLast={isLast}
+              busy={finishing}
+              onChange={values => setAnswers({ ...answers, [choiceStep.answerKey]: values })}
+              onNext={advance}
+              onBack={() => setStepIndex(stepIndex - 1)}
+            />
+          ) : (
+            <form className="onboarding-step" noValidate onSubmit={submitContact}>
+              <p className="onboarding-sub">No account required. Answer a few optional questions to set up your workspace, or skip the survey to go straight to your library.</p>
+              <label className="field">
+                <span className="field-label">Your name <small>Optional</small></span>
+                <input className="field-input" autoComplete="name" value={name} onChange={e => setName(e.target.value)} />
+              </label>
+              <label className="field">
+                <span className="field-label">Email for release notes <small>Optional</small></span>
+                <input ref={emailRef} className="field-input" type="email" autoComplete="email" value={email}
+                  onChange={e => { setEmail(e.target.value); setEmailError(false) }}
+                  aria-invalid={emailError} aria-describedby={emailError ? 'email-error' : undefined} />
+                {emailError && <span id="email-error" className="form-error" role="alert">Enter a valid email address or leave it blank.</span>}
+              </label>
+              <p className="welcome-privacy">Finishing sends your answers, any contact details you include, app version, platform and submission time to shelfmcp.com. Skipping the survey sends nothing.</p>
+              <div className="onboarding-actions">
+                <button type="button" className="btn btn-quiet" disabled={finishing} onClick={() => {
+                  setName('')
+                  setEmail('')
+                  setEmailError(false)
+                  setStepIndex(1)
+                }}>Skip contact</button>
+                <button type="submit" className="btn btn-primary" disabled={finishing}>Continue <ArrowRight size={16} aria-hidden /></button>
+              </div>
+            </form>
+          )}
+        </section>
+      </div>
+    </main>
+  )
+}

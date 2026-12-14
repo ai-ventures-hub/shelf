@@ -2,6 +2,7 @@ import { AppUpdateProvider } from './hooks/useAppUpdate'
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { OnboardingGate } from './components/onboarding/OnboardingGate'
+import { RouteFocus } from './components/RouteFocus'
 import { StudioShell } from './components/StudioShell'
 import { DesignProfilesProvider } from './hooks/useDesignProfiles'
 import { LibraryProvider } from './hooks/useLibrary'
@@ -32,6 +33,7 @@ export default function App() {
       <LibraryProvider>
         <DesignProfilesProvider>
         <OnboardingGate>
+          <RouteFocus />
           <StudioShell>
           <Suspense fallback={<p role="status">Loading page…</p>}><Routes>
             <Route path="/" element={<LibraryPage key="all" mode="all" />} />

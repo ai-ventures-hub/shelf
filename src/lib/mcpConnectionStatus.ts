@@ -1,3 +1,5 @@
+import { formatRelativeTime } from './relativeTime'
+
 /**
  * Normalize Claude / Claude Code / Cursor / Codex status into one
  * product-facing state machine.
@@ -27,10 +29,10 @@ export interface McpClientSnapshot {
   tone: 'success' | 'warning' | 'danger' | 'neutral'
   configPath?: string
   primaryLabel: string | null
-  primaryKind: 'connect' | 'update' | 'reconnect' | 'restart' | null
+  primaryKind: 'connect' | 'update' | 'refresh' | 'restart' | null
 }
 
-interface RawStatus {
+export interface RawStatus {
   lastSeenAt?: string
   connected: boolean
   matches: boolean
@@ -64,7 +66,7 @@ export function deriveMcpUiState(
       badge: 'Error',
       tone: 'danger',
       primaryLabel: 'Retry',
-      primaryKind: 'reconnect',
+      primaryKind: 'refresh',
     }
   }
 
@@ -86,7 +88,7 @@ export function deriveMcpUiState(
       badge: 'MCP missing',
       tone: 'danger',
       primaryLabel: 'Retry',
-      primaryKind: 'reconnect',
+      primaryKind: 'refresh',
     }
   }
 
@@ -97,7 +99,7 @@ export function deriveMcpUiState(
       badge: 'Node needed',
       tone: 'danger',
       primaryLabel: 'Retry',
-      primaryKind: 'reconnect',
+      primaryKind: 'refresh',
     }
   }
 
@@ -117,10 +119,10 @@ export function deriveMcpUiState(
   if (status.connected && status.matches && status.claudeLoaded === false) {
     return {
       state: 'restart',
-      detail: 'Restart Claude to finish setup.',
+      detail: 'Quit and reopen Claude Desktop to finish setup.',
       badge: 'Restart required',
       tone: 'warning',
-      primaryLabel: 'Restart app',
+      primaryLabel: 'Open app',
       primaryKind: 'restart',
     }
   }
@@ -138,13 +140,14 @@ export function deriveMcpUiState(
   }
 
   if (status.connected && status.matches) {
-    const recent = status.lastSeenAt && Date.now() - Date.parse(status.lastSeenAt) < 5 * 60_000
+    const elapsed = status.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : NaN
+    const recent = elapsed >= 0 && elapsed < 5 * 60_000
     return {
       state: recent ? 'connected' : 'configured',
-      detail: status.lastSeenAt
-        ? `Last Shelf request: ${new Date(status.lastSeenAt).toLocaleString()}.`
-        : 'Configuration is installed. Ask this client to list your Shelf tools to verify it.',
-      badge: recent ? 'Client seen' : 'Configured',
+      detail: Number.isFinite(elapsed)
+        ? `Last request ${formatRelativeTime(status.lastSeenAt)}`
+        : 'No requests recorded yet.',
+      badge: recent ? 'Seen recently' : 'Configured',
       tone: recent ? 'success' : 'neutral',
       primaryLabel: null,
       primaryKind: null,
@@ -153,7 +156,7 @@ export function deriveMcpUiState(
 
   return {
     state: 'disconnected',
-    detail: 'Connect Shelf to use your local tools.',
+    detail: 'No Shelf connection set up.',
     badge: 'Disconnected',
     tone: 'neutral',
     primaryLabel: 'Connect',

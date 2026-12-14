@@ -91,7 +91,7 @@ export interface ShelfApi {
   getLibraryRecovery: () => Promise<string | null>
   listTools: () => Promise<Tool[]>
   getToolHealth: () => Promise<ToolHealth[]>
-  saveTool: (tool: Tool) => Promise<Tool>
+  saveTool: (tool: Tool, mode?: 'create' | 'update') => Promise<Tool>
   deleteTool: (id: string) => Promise<void>
   pickFolder: () => Promise<string | null>
   inspectProject: (projectPath: string) => Promise<ProjectImportSuggestion>
@@ -106,7 +106,7 @@ export interface ShelfApi {
   listToolDrafts: () => Promise<ToolDraft[]>
   /** expectedUpdatedAt: the draft revision the sheet showed; a changed draft is refused. */
   acceptToolDraft: (id: string, expectedUpdatedAt?: string) => Promise<RegisterProjectResult>
-  rejectToolDraft: (id: string) => Promise<void>
+  rejectToolDraft: (id: string, expectedUpdatedAt: string) => Promise<void>
   /** Defaults for Start a new tool: folder, a free port, installed agents. */
   prepareToolStarter: () => Promise<ToolStarterPrepared>
   /** Create, register, and return a starter project. Runs no command. */
@@ -115,7 +115,7 @@ export interface ShelfApi {
   /** Open an agent (or the folder) for a tool with an AGENTS.md build brief. */
   openToolInAgent: (toolId: string, agent: ToolStarterAgent) => Promise<{ prompt: string }>
   listCollections: () => Promise<Collection[]>
-  saveCollection: (collection: Collection) => Promise<Collection>
+  saveCollection: (collection: Collection, expectedUpdatedAt?: string) => Promise<Collection>
   deleteCollection: (id: string) => Promise<void>
   listDesignProfiles: () => Promise<DesignProfile[]>
   saveDesignProfile: (input: SaveDesignProfileInput) => Promise<DesignProfile>

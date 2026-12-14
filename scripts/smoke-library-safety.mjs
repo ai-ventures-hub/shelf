@@ -37,6 +37,11 @@ try {
     favorite: false, launchCommand: 'node x.mjs', createdAt: '', updatedAt: '',
   })
 
+  const temporary = owned.save({ ...tool, id: 'temp', name: 'Temporary' }, 'create')
+  owned.delete(temporary.id)
+  assert.throws(() => owned.save(temporary, 'update'), /removed/)
+  assert.equal(owned.get(temporary.id), undefined, 'an old editor cannot recreate a deleted tool')
+
   const draft = owned.upsertCollectionFromAgent({ name: 'Movie Studio', toolIds: [tool.id] })
   assert.equal(draft.action, 'created')
   assert.equal(draft.collection.origin, 'agent', 'agent draft is marked')
@@ -49,7 +54,10 @@ try {
   assert.equal(onDisk.collections[0].origin, 'agent', 'origin is persisted')
 
   // A GUI save adopts it; agents are then locked out.
-  owned.saveCollection(adoptCollection(reread))
+  const updated = owned.upsertCollectionFromAgent({ id: reread.id, name: reread.name, description: 'Revised' }).collection
+  assert.throws(() => owned.saveCollection(adoptCollection(reread), reread.updatedAt), /changed or was removed/)
+  assert.equal(owned.getCollection(reread.id).origin, 'agent', 'a stale save cannot adopt a revised collection')
+  owned.saveCollection(adoptCollection(updated), updated.updatedAt)
   assert.equal(owned.getCollection(draft.collection.id).origin, undefined, 'GUI save adopts')
   assert.throws(
     () => owned.upsertCollectionFromAgent({ id: draft.collection.id, name: 'Movie Studio' }),

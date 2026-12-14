@@ -493,7 +493,7 @@ function DraftsSection({ drafts, onDecided }: { drafts: CompanionDraft[]; onDeci
     setBusyId(draft.id)
     setNotice(null)
     try {
-      const result = accept ? await api.acceptDraft(draft.id, draft.updatedAt) : await api.rejectDraft(draft.id)
+      const result = accept ? await api.acceptDraft(draft.id, draft.updatedAt) : await api.rejectDraft(draft.id, draft.updatedAt)
       setNotice({ tone: result.outcome === 'invalid_folder' ? 'error' : 'ok', text: result.message })
     } catch (err) {
       setNotice({ tone: 'error', text: errorMessage(err) })

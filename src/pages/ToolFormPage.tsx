@@ -1,29 +1,32 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { useUnsavedChanges } from '../hooks/useUnsavedChanges'
-import { ToolFormAdvanced } from '../components/ToolFormAdvanced'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Check, ChevronLeft, FolderOpen, ScanSearch, SquareTerminal, Star, Text } from 'lucide-react'
+import { ToolIcon } from '../components/ToolIcon'
+import { LaunchOptions, ToolFormAdvanced } from '../components/ToolFormAdvanced'
 import { useConfirm } from '../components/feedback/ConfirmDialog'
 import { useLibrary } from '../hooks/useLibrary'
 import { usePrefs } from '../hooks/usePrefs'
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges'
 import { useUiMode } from '../hooks/useUiMode'
 import {
   TOOL_FORM_ADVANCED_KEY,
   emptyTool,
   envToText,
   textToEnv,
-  toolHasAdvancedContent,
+  hasLaunchOptions,
 } from '../lib/toolForm'
 import type { ProjectImportSuggestion, Tool } from '../types'
 
 export function ToolFormPage() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const { search } = useLocation()
   const [searchParams] = useSearchParams()
-  const { tools, saveTool } = useLibrary()
+  const { tools, saveTool, loading } = useLibrary()
+  const existing = tools.find((tool) => tool.id === id)
   const confirm = useConfirm()
   const { prefs } = usePrefs()
   const { isDeveloper } = useUiMode()
-  const existing = tools.find((t) => t.id === id)
 
   const prefilledCapabilities = existing
     ? existing.capabilities
@@ -32,9 +35,9 @@ export function ToolFormPage() {
     if (existing) return existing
     return {
       ...emptyTool({
-      iconLucide: prefs.defaultIconLucide,
-      iconColor: prefs.defaultIconColor,
-      iconBackground: prefs.defaultIconBackground,
+        iconLucide: prefs.defaultIconLucide,
+        iconColor: prefs.defaultIconColor,
+        iconBackground: prefs.defaultIconBackground,
       }),
       capabilities: prefilledCapabilities,
     }
@@ -54,23 +57,26 @@ export function ToolFormPage() {
   currentPath.current = form.projectPath
   useEffect(() => () => { inspection.current++ }, [])
   const [inspecting, setInspecting] = useState(false)
-  // Create starts collapsed; edit may auto-open when advanced fields have content.
+  const [showAgents, setShowAgents] = useState(!id && prefilledCapabilities.length > 0)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const isEdit = Boolean(id)
+  const removed = isEdit && !loading && !existing
   const portSharedWith = form.port ? tools.find((tool) => tool.port === form.port && tool.id !== id) : undefined
   const initialForm = useRef(form)
   const base = baseRef.current || initialForm.current
-  const guard = useUnsavedChanges(JSON.stringify(form) !== JSON.stringify(base) || tagsText !== base.tags.join(', ') || capabilitiesText !== base.capabilities.join('\n') || envText !== envToText(base.env), saving)
+  const dirty = JSON.stringify(form) !== JSON.stringify(base) ||
+    tagsText !== base.tags.join(', ') ||
+    capabilitiesText !== base.capabilities.join('\n') ||
+    envText !== envToText(base.env)
+  const guard = useUnsavedChanges(dirty, saving)
 
   // Sync when library loads an existing tool after mount (Electron IPC is async).
   useEffect(() => {
     if (!existing) return
-    const base = baseRef.current
-    const dirty = base && base.id === existing.id && (
-      JSON.stringify(form) !== JSON.stringify(base) || tagsText !== base.tags.join(', ') ||
-      capabilitiesText !== base.capabilities.join('\n') || envText !== envToText(base.env)
-    )
-    if (dirty) { setConflicted(true); return }
+    if (baseRef.current?.id === existing.id && dirty) {
+      setConflicted(true)
+      return
+    }
     baseRef.current = existing
     setConflicted(false)
     setForm(existing)
@@ -79,37 +85,19 @@ export function ToolFormPage() {
     setEnvText(envToText(existing.env))
   }, [existing?.id, existing?.updatedAt])
 
-  // Edit: open Advanced when power-user fields exist (or when deep-linked to ?focus=env),
-  // honoring an explicit collapse ('0') unless a direct field focus was requested.
+  // Keep the saved disclosure preference for the optional launch controls.
   useEffect(() => {
-    const focusField = searchParams.get('focus')
-    if (focusField === 'env') {
-      setAdvancedOpen(true)
-      window.setTimeout(() => {
-        const el = document.getElementById('env')
-        el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-        el?.focus()
-      }, 60)
-      return
-    }
     if (!existing) return
     try {
       const stored = localStorage.getItem(TOOL_FORM_ADVANCED_KEY)
-      if (stored === '0') {
-        setAdvancedOpen(false)
-        return
-      }
-      if (stored === '1' || toolHasAdvancedContent(existing, prefs)) {
-        setAdvancedOpen(true)
-        return
-      }
-      setAdvancedOpen(false)
+      setAdvancedOpen(stored === null ? hasLaunchOptions(existing) : stored === '1')
     } catch {
-      setAdvancedOpen(toolHasAdvancedContent(existing, prefs))
+      setAdvancedOpen(hasLaunchOptions(existing))
     }
-  }, [existing?.id, existing?.updatedAt, prefs, searchParams])
+  }, [existing?.id])
 
   function update<K extends keyof Tool>(key: K, value: Tool[K]) {
+    if (key === 'projectPath') setSuggestion(null)
     setForm((prev) => ({ ...prev, [key]: value }))
   }
 
@@ -140,7 +128,9 @@ export function ToolFormPage() {
       setSuggestion(next)
       if (opts.fillEmpty) applySuggestion(next, { onlyEmpty: true })
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (ticket === inspection.current && currentPath.current?.trim() === projectPath.trim()) {
+        setError(err instanceof Error ? err.message : String(err))
+      }
     } finally {
       if (ticket === inspection.current) setInspecting(false)
     }
@@ -189,9 +179,7 @@ export function ToolFormPage() {
         agentAccess: detectedAccess,
       }
     })
-    // Surface detected access immediately — it lives in the Advanced section.
-    // Simple mode still saves the detection but keeps the form calm.
-    if (isDeveloper && next.agentAccess.length > 0) setAdvancedOpen(true)
+    if (isDeveloper && next.agentAccess.length > 0) setShowAgents(true)
 
     setTagsText((prev) => {
       if (opts.onlyEmpty && prev.trim()) return prev
@@ -208,6 +196,7 @@ export function ToolFormPage() {
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
+    if (saving || inspecting || conflicted || removed) return
     setError(null)
 
     if (!form.name.trim()) {
@@ -247,11 +236,12 @@ export function ToolFormPage() {
           .split('\n')
           .map((capability) => capability.trim())
           .filter(Boolean),
-        env: textToEnv(envText),
+        // Preserve multiline values and trailing spaces when editing another field.
+        env: envText === envToText(base.env) ? base.env : textToEnv(envText),
         port: form.port && Number.isFinite(form.port) ? Number(form.port) : undefined,
-      })
+      }, isEdit ? 'update' : 'create')
       guard.allowNavigation()
-      navigate(`/tools/${saved.id}`)
+      navigate(`/tools/${encodeURIComponent(saved.id)}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -259,265 +249,230 @@ export function ToolFormPage() {
     }
   }
 
+  if (isEdit && form.id !== id) {
+    return loading || existing ? <p role="status">Loading tool…</p> : (
+      <div className="warning-card" role="alert">Tool unavailable. <Link to="/">Return to library</Link></div>
+    )
+  }
+  const back = isEdit ? `/tools/${encodeURIComponent(form.id)}` : `/tools/new${search}`
   return (
     <>
       {guard.prompt}
-      <header className="page-header">
-        <div className="page-header-copy">
-          <p className="eyebrow">{isEdit ? 'Edit tool' : 'Add tool'}</p>
-          <h1 className="page-title">{isEdit ? 'Update configuration' : 'Add a tool'}</h1>
-          <p className="page-lede">
-            {isEdit
-              ? 'Adjust launch settings, then save.'
-              : 'Choose a project folder, confirm the essentials, and save.'}
-          </p>
-        </div>
-        <Link className="btn btn-quiet" to={isEdit ? `/tools/${form.id}` : '/'}>
-          Cancel
+      <form className="tool-editor" onSubmit={onSubmit}
+        onInvalid={(event) => {
+          // Reveal a required interface field even if its section was closed.
+          if (!(event.target instanceof HTMLElement)) return
+          const section = event.target.closest('details')
+          if (section) section.open = true
+        }}
+      >
+        <Link className="tool-breadcrumb" to={back}>
+          <ChevronLeft size={14} aria-hidden /> {isEdit ? existing?.name || 'Tool details' : 'Add a tool'}
         </Link>
-      </header>
-
-      {error ? (
-        <div className="warning-card" role="alert" style={{ marginBottom: '1rem' }}>
-          {error}
-        </div>
-      ) : null}
-
-      {suggestion ? (
-        <section className="suggest-card" aria-label="Smart import suggestions">
-          <div className="suggest-card-head">
-            <div>
-              <strong>Smart import</strong>
-              {isDeveloper ? (
-                <span className={`suggest-confidence is-${suggestion.confidence}`}>
-                  {suggestion.confidence} confidence
-                </span>
-              ) : null}
+        <div className="editor-bar">
+          <header className="page-header">
+            <div className="tool-heading">
+              <ToolIcon name={form.name} iconPath={form.iconPath} iconLucide={form.iconLucide}
+                iconColor={form.iconColor} iconBackground={form.iconBackground} />
+              <h1 className="page-title">{isEdit ? 'Edit tool' : 'Manual setup'}</h1>
             </div>
-            <button
-              type="button"
-              className="btn btn-quiet btn-sm"
-              onClick={() => setSuggestion(null)}
-            >
-              Dismiss
-            </button>
-          </div>
-          {isDeveloper ? (
-            <ul className="suggest-signals">
-              {suggestion.signals.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="suggest-note">
-              Shelf looked at this folder and filled in the setup for you.
-            </p>
-          )}
-          {isDeveloper && suggestion.designMd.found ? (
-            <p className="suggest-note">DESIGN.md detected for agent/UI bridge.</p>
-          ) : null}
-          {suggestion.agentAccess.length > 0 ? (
-            <p className="suggest-note">
-              {isDeveloper ? (
-                <>
-                  Detected agent access:{' '}
-                  {suggestion.agentAccess
-                    .map((a) => `${a.kind.toUpperCase()} · ${a.entrypoint}`)
-                    .join(' — ')}{' '}
-                  (added under Advanced)
-                </>
-              ) : (
-                <>
-                  This project can also plug into AI apps — Shelf saved those details
-                  under Advanced.
-                </>
-              )}
-            </p>
-          ) : null}
-          {suggestion.launchAlternatives.length > 0 ? (
-            <div className="suggest-alts">
-              <span className="field-label">Other scripts</span>
-              <div className="suggest-alt-row">
-                {suggestion.launchAlternatives.map((alt) => (
-                  <button
-                    key={alt.command}
-                    type="button"
-                    className="btn btn-quiet btn-sm"
-                    onClick={() => update('launchCommand', alt.command)}
-                  >
-                    {alt.label}
-                  </button>
-                ))}
-              </div>
+            <div className="action-row">
+              {dirty && <span className="field-hint">Unsaved changes</span>}
+              <Link className="btn btn-quiet" to={back}>Cancel</Link>
+              <button type="submit" className="btn btn-primary" disabled={saving || inspecting || conflicted || removed}>
+                <Check size={16} aria-hidden />
+                {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add to library'}
+              </button>
             </div>
-          ) : null}
-          <div className="action-row" style={{ marginBottom: 0 }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => applySuggestion(suggestion, { onlyEmpty: false })}
-            >
-              Apply all suggestions
-            </button>
-            <button
-              type="button"
-              className="btn btn-quiet btn-sm"
-              onClick={() => applySuggestion(suggestion, { onlyEmpty: true })}
-            >
-              Fill empty fields only
-            </button>
-          </div>
-        </section>
-      ) : null}
-
-      <form className="panel" onSubmit={onSubmit}>
-        <div className="panel-header">
-          <h2 className="panel-title">Essentials</h2>
+          </header>
+          {error && <div className="warning-card" role="alert">{error}</div>}
+          {removed && <div role="alert" className="warning-card">This tool was removed elsewhere. You can still copy your edits before leaving.</div>}
+          {!removed && conflicted && <div role="alert" className="warning-card">
+            This tool changed elsewhere. Your edits are preserved. Reload to review the latest version before saving.
+            <button type="button" className="btn" onClick={async () => {
+              if (!existing) return
+              const confirmed = await confirm({
+                title: 'Load the latest version?',
+                message: 'Your unsaved edits on this page are discarded.',
+                confirmLabel: 'Discard my edits',
+                cancelLabel: 'Keep editing',
+                danger: true,
+              })
+              if (!confirmed) return
+              baseRef.current = existing
+              setForm(existing)
+              setTagsText(existing.tags.join(', '))
+              setCapabilitiesText(existing.capabilities.join('\n'))
+              setEnvText(envToText(existing.env))
+              setConflicted(false)
+              setSuggestion(null)
+              setError(null)
+            }}>Reload latest</button>
+          </div>}
         </div>
-        <div className="panel-body">
-          <div className="form-grid">
-            <div className="field span-2">
-              <label className="field-label" htmlFor="projectPath">
-                Project folder
-              </label>
-              <div className="path-row">
-                <input
-                  id="projectPath"
-                  className="field-input"
-                  value={form.projectPath || ''}
-                  onChange={(e) => update('projectPath', e.target.value)}
-                  placeholder="/Users/you/Projects/image-prepper"
-                />
-                <button
-                  type="button"
-                  className="btn btn-quiet"
-                  disabled={inspecting}
-                  onClick={() => {
-                    void window.shelf.pickFolder().then((picked) => {
-                      if (!picked) return
-                      update('projectPath', picked)
-                      // New tools auto-fill; edits show the card without clobbering.
-                      void runSmartImport(picked, { fillEmpty: !isEdit })
-                    })
-                  }}
-                >
-                  {inspecting ? 'Scanning…' : 'Choose…'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-quiet"
-                  disabled={inspecting || !form.projectPath?.trim()}
-                  onClick={() =>
-                    void runSmartImport(form.projectPath!.trim(), {
-                      fillEmpty: !isEdit,
-                    })
-                  }
-                >
-                  Suggest
+        <div className="tool-overview">
+          <div className="stack">
+            <section className="panel">
+              <div className="panel-header">
+                <h2 className="panel-title"><Text size={16} aria-hidden /> Tool details</h2>
+                <button type="button" className="btn btn-quiet btn-sm editor-favorite" aria-pressed={form.favorite}
+                  onClick={() => update('favorite', !form.favorite)}>
+                  <Star size={14} fill={form.favorite ? 'currentColor' : 'none'} aria-hidden /> Favorite
                 </button>
               </div>
-              <p className="field-hint">
-                Scans for scripts, ports, package manager, and DESIGN.md.
-              </p>
-            </div>
+              <div className="panel-body stack">
+                <div className="field">
+                  <label className="field-label" htmlFor="name">
+                    Name <span className="field-hint">Required</span>
+                  </label>
+                  <input
+                    id="name"
+                    className="field-input"
+                    value={form.name}
+                    onChange={(e) => update('name', e.target.value)}
+                    placeholder="Image Prepper"
+                    required
+                  />
+                </div>
 
-            <div className="field span-2">
-              <label className="field-label" htmlFor="name">
-                Name
-              </label>
-              <input
-                id="name"
-                className="field-input"
-                value={form.name}
-                onChange={(e) => update('name', e.target.value)}
-                placeholder="Image Prepper"
-                required
-              />
-            </div>
+                <div className="field">
+                  <label className="field-label" htmlFor="description">
+                    Description
+                  </label>
+                  <textarea
+                    id="description"
+                    rows={2}
+                    className="field-textarea"
+                    value={form.description || ''}
+                    onChange={(e) => update('description', e.target.value)}
+                    placeholder="What this tool does in one or two sentences."
+                  />
+                </div>
+              </div>
+            </section>
+            <section className="panel">
+              <div className="panel-header">
+                <h2 className="panel-title"><SquareTerminal size={16} aria-hidden /> Launch settings</h2>
+              </div>
+              <div className="panel-body stack">
+                <div className="field">
+                  <label className="field-label" htmlFor="projectPath">
+                    Project folder
+                  </label>
+                  <div className="path-row">
+                    <input
+                      id="projectPath"
+                      aria-describedby="folder-hint"
+                      className="field-input mono"
+                      spellCheck={false}
+                      value={form.projectPath || ''}
+                      onChange={(e) => update('projectPath', e.target.value)}
+                      placeholder="/Users/you/Projects/image-prepper"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      disabled={inspecting}
+                      onClick={() => {
+                        void window.shelf.pickFolder().then((picked) => {
+                          if (!picked) return
+                          update('projectPath', picked)
+                          // New tools auto-fill; edits show the card without clobbering.
+                          void runSmartImport(picked, { fillEmpty: !isEdit })
+                        }).catch((err) => setError(err instanceof Error ? err.message : String(err)))
+                      }}
+                    >
+                      <FolderOpen size={15} aria-hidden /> Choose
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-quiet"
+                      disabled={inspecting || !form.projectPath?.trim()}
+                      onClick={() =>
+                        void runSmartImport(form.projectPath!.trim(), {
+                          fillEmpty: !isEdit,
+                        })
+                      }
+                    >
+                      <ScanSearch size={15} aria-hidden /> {inspecting ? 'Scanning…' : 'Scan'}
+                    </button>
+                  </div>
+                  <p className="field-hint" id="folder-hint">{isEdit
+                    ? 'Scan the folder to review suggested settings.'
+                    : 'Choose a folder to fill in empty fields, or enter a command below.'}</p>
+                </div>
+                {suggestion && (
+                  <ProjectSuggestions
+                    suggestion={suggestion}
+                    isEdit={isEdit}
+                    onDismiss={() => setSuggestion(null)}
+                    onCommand={(command) => update('launchCommand', command)}
+                    onApply={(onlyEmpty) => {
+                      applySuggestion(suggestion, { onlyEmpty })
+                      setSuggestion(null)
+                    }}
+                  />
+                )}
+                <div className="field">
+                  <label className="field-label" htmlFor="launchCommand">
+                    Launch command <span className="field-hint">Required</span>
+                  </label>
+                  <input
+                    id="launchCommand"
+                    className="field-input mono"
+                    spellCheck={false}
+                    value={form.launchCommand}
+                    onChange={(e) => update('launchCommand', e.target.value)}
+                    placeholder="npm run dev"
+                    required
+                  />
+                </div>
+                <div className="editor-network">
+                  <div className="field">
+                    <label className="field-label" htmlFor="url">
+                      Local URL
+                    </label>
+                    <input
+                      id="url"
+                      className="field-input"
+                      type="url"
+                      value={form.url || ''}
+                      onChange={(e) => update('url', e.target.value)}
+                      placeholder="http://localhost:5173"
+                    />
+                  </div>
 
-            <div className="field span-2">
-              <label className="field-label" htmlFor="description">
-                Description
-              </label>
-              <textarea
-                id="description"
-                className="field-textarea"
-                value={form.description || ''}
-                onChange={(e) => update('description', e.target.value)}
-                placeholder="What this tool does in one or two sentences."
-              />
-            </div>
-
-            <div className="field span-2">
-              <label className="field-label" htmlFor="launchCommand">
-                Launch command
-              </label>
-              <input
-                id="launchCommand"
-                className="field-input"
-                value={form.launchCommand}
-                onChange={(e) => update('launchCommand', e.target.value)}
-                placeholder="npm run dev"
-                required
-              />
-              <p className="field-hint">
-                Runs from the project folder — the same command you&apos;d type in Terminal.
-              </p>
-            </div>
-
-            <div className="field">
-              <label className="field-label" htmlFor="url">
-                Local URL
-              </label>
-              <input
-                id="url"
-                className="field-input"
-                type="url"
-                value={form.url || ''}
-                onChange={(e) => update('url', e.target.value)}
-                placeholder="http://localhost:5173"
-              />
-            </div>
-
-            <div className="field">
-              <label className="field-label" htmlFor="port">
-                Port
-              </label>
-              <input
-                id="port"
-                className="field-input"
-                type="number"
-                min={1}
-                max={65535}
-                value={form.port ?? ''}
-                onChange={(e) =>
-                  update('port', e.target.value ? Number(e.target.value) : undefined)
-                }
-                placeholder="5173"
-              />
-              <p className="field-hint">
-                Shelf waits for this port to respond before showing the tool as Running.
-              </p>
-              {portSharedWith && (
-                <p className="field-hint" role="status">
-                  {portSharedWith.name} also uses port {form.port}. Only one of them can run at a time.
-                </p>
-              )}
-            </div>
-
-            <label className="checkbox-row span-2">
-              <input
-                type="checkbox"
-                checked={form.favorite}
-                onChange={(e) => update('favorite', e.target.checked)}
-              />
-              Mark as favorite
-            </label>
+                  <div className="field">
+                    <label className="field-label" htmlFor="port">
+                      Port
+                    </label>
+                    <input
+                      id="port"
+                      aria-describedby="port-hint"
+                      className="field-input"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={form.port ?? ''}
+                      onChange={(e) =>
+                        update('port', e.target.value ? Number(e.target.value) : undefined)
+                      }
+                      placeholder="5173"
+                    />
+                  </div>
+                </div>
+                {portSharedWith ? (
+                  <p id="port-hint" className="field-hint" role="status">
+                    {portSharedWith.name} also uses port {form.port}. Only one of them can run at a time.
+                  </p>
+                ) : <p id="port-hint" className="field-hint">Shelf waits for this port to respond before marking the tool as running.</p>}
+                <LaunchOptions form={form} prefs={prefs} update={update} open={advancedOpen} onToggle={toggleAdvanced} />
+              </div>
+            </section>
           </div>
-
           <ToolFormAdvanced
-            open={advancedOpen}
-            onToggle={toggleAdvanced}
+            focusEnv={searchParams.get('focus') === 'env'}
+            showAgents={showAgents}
             form={form}
             prefs={prefs}
             tagsText={tagsText}
@@ -529,35 +484,78 @@ export function ToolFormPage() {
             update={update}
             setForm={setForm}
           />
-
-          <div className="action-row" style={{ marginTop: '1.25rem', marginBottom: 0 }}>
-            {conflicted && <div role="alert">
-              This tool changed elsewhere. Your edits are preserved. Reload to review the latest version before saving.
-              <button type="button" className="btn" onClick={async () => {
-                if (!existing) return
-                const confirmed = await confirm({
-                  title: 'Load the latest version?',
-                  message: 'Your unsaved edits on this page are discarded.',
-                  confirmLabel: 'Discard my edits',
-                  cancelLabel: 'Keep editing',
-                  danger: true,
-                })
-                if (!confirmed) return
-                baseRef.current = existing
-                setForm(existing)
-                setTagsText(existing.tags.join(', '))
-                setCapabilitiesText(existing.capabilities.join('\n'))
-                setEnvText(envToText(existing.env))
-                setConflicted(false)
-                setError(null)
-              }}>Reload latest</button>
-            </div>}
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add to library'}
-            </button>
-          </div>
         </div>
       </form>
     </>
+  )
+}
+
+function ProjectSuggestions({ suggestion, isEdit, onDismiss, onCommand, onApply }: {
+  suggestion: ProjectImportSuggestion
+  isEdit: boolean
+  onDismiss: () => void
+  onCommand: (command: string) => void
+  onApply: (onlyEmpty: boolean) => void
+}) {
+  const { isDeveloper } = useUiMode()
+  const detected = [
+    ['Name', suggestion.name],
+    ['Description', suggestion.description],
+    ['Launch', suggestion.launchCommand],
+    ['URL', suggestion.url],
+    ['Port', suggestion.port],
+    ['Tags', suggestion.tags.join(', ')],
+    ['Notes', suggestion.notesHint],
+    ['Agent access', suggestion.agentAccess.map((item) => `${item.kind.toUpperCase()} · ${item.entrypoint}`).join(', ')],
+  ]
+  return (
+    <section className="suggest-card" aria-label="Smart import suggestions">
+      <div className="suggest-card-head">
+        <div>
+          <strong>Smart import</strong>
+          {isDeveloper && (
+            <span className={`suggest-confidence is-${suggestion.confidence}`}>
+              {suggestion.confidence} confidence
+            </span>
+          )}
+        </div>
+        <button type="button" className="btn btn-quiet btn-sm" onClick={onDismiss}>Dismiss</button>
+      </div>
+      {isDeveloper && (
+        <ul className="suggest-signals">
+          {suggestion.signals.map((signal) => <li key={signal}>{signal}</li>)}
+          {suggestion.designMd.found && <li>Found DESIGN.md</li>}
+        </ul>
+      )}
+      <p className="suggest-note">
+        {isEdit ? 'Review the detected settings before applying them.' : 'Shelf filled in empty fields from this project.'}
+      </p>
+      <dl>
+        {detected.map(([label, value]) => value ? (
+          <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
+        ) : null)}
+      </dl>
+      {suggestion.launchAlternatives.length > 0 && (
+        <div className="suggest-alts">
+          <span className="field-label">Other scripts</span>
+          <div className="suggest-alt-row">
+            {suggestion.launchAlternatives.map((alt) => (
+              <button key={alt.command} type="button" className="btn btn-quiet btn-sm"
+                title={alt.command} onClick={() => onCommand(alt.command)}>
+                {alt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="action-row">
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => onApply(false)}>
+          Apply all suggestions
+        </button>
+        <button type="button" className="btn btn-quiet btn-sm" onClick={() => onApply(true)}>
+          Fill empty fields only
+        </button>
+      </div>
+    </section>
   )
 }

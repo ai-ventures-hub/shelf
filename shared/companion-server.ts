@@ -76,7 +76,7 @@ export interface CompanionHost {
   listDrafts(): CompanionDraft[]
   /** Accept as shown (updatedAt guards against a re-staged draft); saves, never launches. */
   acceptDraft(id: string, updatedAt: string | undefined, device: PairedDeviceView): Promise<CompanionDraftDecision>
-  rejectDraft(id: string, device: PairedDeviceView): CompanionDraftDecision
+  rejectDraft(id: string, updatedAt: string | undefined, device: PairedDeviceView): CompanionDraftDecision
   /** Phone alerts (2.6): whether they are on, and the key a phone subscribes with. */
   pushInfo(device: PairedDeviceView): CompanionPushInfo
   /** Save this phone's subscription; throws with the reason when it is refused. */
@@ -446,16 +446,20 @@ export class CompanionServer {
       if (method === 'POST' && parts[2]) {
         const draftId = decodePathSegment(parts[2])
         if (!host.listDrafts().some((draft) => draft.id === draftId)) throw new HttpError(404, 'That draft is no longer waiting.')
-        if (parts[3] === 'accept') {
+        if (parts[3] === 'accept' || parts[3] === 'reject') {
           const body = await this.readJson(req) as { updatedAt?: unknown }
           try {
-            this.json(res, 200, await host.acceptDraft(draftId, typeof body.updatedAt === 'string' ? body.updatedAt : undefined, device))
+            // Older paired clients can still send an empty rejection body.
+            const revision = typeof body.updatedAt === 'string' ? body.updatedAt : undefined
+            const result = parts[3] === 'accept'
+              ? await host.acceptDraft(draftId, revision, device)
+              : host.rejectDraft(draftId, revision, device)
+            this.json(res, 200, result)
           } catch (err) {
             throw new HttpError(409, err instanceof Error ? err.message : String(err))
           }
           return
         }
-        if (parts[3] === 'reject') { this.json(res, 200, host.rejectDraft(draftId, device)); return }
       }
       throw new HttpError(404, 'Not found')
     }

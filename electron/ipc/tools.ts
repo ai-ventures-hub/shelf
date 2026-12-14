@@ -20,8 +20,8 @@ export function registerToolsIpc(ctx: IpcContext): void {
 
   handle('tools:list', () => store.list())
   handle('tools:recovery', () => store.recoveryNotice())
-  handle('tools:save', (_e, tool) => {
-    const saved = store.save(tool)
+  handle('tools:save', (_e, tool, mode) => {
+    const saved = store.save(tool, mode)
     // The remote-preview toggle takes effect without waiting for the file watcher.
     ctx.companion.syncPreviews()
     return saved

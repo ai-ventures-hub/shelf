@@ -75,7 +75,7 @@ export const api = {
   drafts: () => call<CompanionDraft[]>('GET', '/api/drafts'),
   acceptDraft: (id: string, updatedAt: string) =>
     call<CompanionDraftDecision>('POST', `/api/drafts/${encodeURIComponent(id)}/accept`, { updatedAt }),
-  rejectDraft: (id: string) => call<CompanionDraftDecision>('POST', `/api/drafts/${encodeURIComponent(id)}/reject`),
+  rejectDraft: (id: string, updatedAt: string) => call<CompanionDraftDecision>('POST', `/api/drafts/${encodeURIComponent(id)}/reject`, { updatedAt }),
   startCollection: (id: string) => call<CollectionActionResult>('POST', `/api/collections/${encodeURIComponent(id)}/start`),
   stopCollection: (id: string) => call<CollectionActionResult>('POST', `/api/collections/${encodeURIComponent(id)}/stop`),
   pushInfo: () => call<CompanionPushInfo>('GET', '/api/push/key'),

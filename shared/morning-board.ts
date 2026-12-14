@@ -12,6 +12,7 @@ export interface MorningEvent {
   /** Normalized client, or "shelf" for GUI and tray launches. */
   client?: string
   toolId?: string
+  outcome?: RunReceipt['outcome']
   href?: string
 }
 
@@ -88,7 +89,8 @@ export function buildMorningBoard(sources: MorningSources): MorningEvent[] {
         : receipt.outcome,
       client,
       toolId: receipt.toolId,
-      href: `/tools/${receipt.toolId}/runs`,
+      outcome: receipt.outcome,
+      href: `/tools/${encodeURIComponent(receipt.toolId)}/runs?run=${encodeURIComponent(receipt.id)}`,
     })
   }
 
@@ -150,7 +152,7 @@ export function buildMorningBoard(sources: MorningSources): MorningEvent[] {
       title: draft.name,
       detail: client ? `${client} asked to register this` : 'Waiting for you to accept it',
       client,
-      href: '/drafts',
+      href: `/drafts?draft=${encodeURIComponent(draft.id)}`,
     })
   }
 

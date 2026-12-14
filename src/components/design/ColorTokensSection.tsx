@@ -75,8 +75,8 @@ export function ColorTokensSection({
       <div className="panel-body stack">
         <p className="field-hint" style={{ margin: 0 }}>
           {editTarget === 'base'
-            ? 'Base colors apply in both modes; the Light and Dark tabs add per-mode overrides.'
-            : `${TARGET_LABELS[editTarget]} mode overrides — inherited colors follow Base until you change them here. The × returns a color to Base.`}
+            ? 'Base colors apply to both modes unless you override them in Light or Dark.'
+            : `${TARGET_LABELS[editTarget]} colors inherit from Base. Use × to remove an override.`}
         </p>
         {rows.length === 0 ? (
           <p className="field-hint" style={{ margin: 0 }}>

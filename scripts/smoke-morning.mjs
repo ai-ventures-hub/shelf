@@ -3,10 +3,27 @@
  * commands, and it must drop events that are not still actionable.
  */
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
 const { buildMorningBoard } = require('../dist-electron/shared/morning-board')
+
+const { listClientObservations, recordClientObservation } = require('../dist-electron/shared/client-observation')
+const root = mkdtempSync(join(tmpdir(), 'shelf-morning-'))
+const originalRoot = process.env.SHELF_DATA_ROOT
+try {
+  process.env.SHELF_DATA_ROOT = root
+  recordClientObservation(root, 'Claude Code')
+  recordClientObservation(root, 'Claude Desktop')
+  assert.deepEqual(listClientObservations().map(row => row.kind).sort(), ['claude', 'claude-code'])
+} finally {
+  if (originalRoot === undefined) delete process.env.SHELF_DATA_ROOT
+  else process.env.SHELF_DATA_ROOT = originalRoot
+  rmSync(root, { recursive: true, force: true })
+}
 
 const events = buildMorningBoard({
   receipts: [
@@ -115,7 +132,9 @@ assert.equal(events.some((event) => event.title === 'Dismissed ask'), false)
 assert.equal(events.some((event) => event.title === 'Mine'), false)
 assert.equal(events.some((event) => event.detail === 'passed'), false)
 assert.equal(events[0].title, 'Fill a PDF')
-assert.equal(events.find((event) => event.kind === 'launch' && event.client === 'cursor')?.href, '/tools/tool-1/runs')
+assert.equal(events.find((event) => event.kind === 'launch' && event.client === 'cursor')?.href, '/tools/tool-1/runs?run=r1')
+assert.equal(events.find((event) => event.kind === 'launch' && event.client === 'cursor')?.outcome, 'running')
+assert.equal(events.find((event) => event.kind === 'draft')?.href, '/drafts?draft=d1')
 assert.equal(events.find((event) => event.kind === 'draft')?.client, 'claude-code')
 assert.ok(events.length <= 80)
 console.log('OK: morning board', events.map((event) => event.kind).join(','))

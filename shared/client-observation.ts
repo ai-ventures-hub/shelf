@@ -35,7 +35,8 @@ export function listClientObservations(): Array<{ kind: ClientKind; lastSeenAt: 
   } catch {
     return []
   }
-  const kinds: ClientKind[] = ['claude', 'claude-code', 'cursor', 'codex']
+  // Match the longer prefix first: claude-code-* also starts with claude-.
+  const kinds: ClientKind[] = ['claude-code', 'claude', 'cursor', 'codex']
   const latest = new Map<ClientKind, string>()
   for (const name of names) {
     if (!name.endsWith('.json')) continue

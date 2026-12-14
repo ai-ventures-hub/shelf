@@ -592,8 +592,8 @@ export class CompanionManager {
         console.log(`Companion: ${device.name} accepted draft ${id} (${result.outcome})`)
         return { outcome: result.outcome, message: DRAFT_OUTCOME_COPY[result.outcome] || `Saved (${result.outcome}).` }
       },
-      rejectDraft: (id, device) => {
-        toolDrafts.delete(id)
+      rejectDraft: (id, updatedAt, device) => {
+        toolDrafts.delete(id, updatedAt)
         this.deps.sendToRenderer('data:external-change', 'tool-drafts.json')
         this.notifyDraftsChanged()
         console.log(`Companion: ${device.name} rejected draft ${id}`)

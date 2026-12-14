@@ -5,7 +5,7 @@ import { OverflowMenu, type OverflowMenuItem } from '../OverflowMenu'
 
 export interface ClientConnectionRowProps {
   client: McpClientSnapshot
-  flash?: string | null
+  disabled: boolean
   onPrimary: () => void
   menuItems: OverflowMenuItem[]
 }
@@ -13,37 +13,29 @@ export interface ClientConnectionRowProps {
 /** Compact one-row client card: mark, status, one primary action, ⋯ menu. */
 export function ClientConnectionRow({
   client,
-  flash,
+  disabled,
   onPrimary,
   menuItems,
 }: ClientConnectionRowProps) {
   const { resolvedTheme } = usePrefs()
   const logo = clientLogoUrl(client.kind, resolvedTheme)
   return (
-    <article className="mcp-client-row" data-state={client.state}>
+    <article className="mcp-client-row" data-state={client.state} aria-label={client.name}>
       <div className="mcp-client-mark" aria-hidden>
         {logo ? <img className="mcp-client-logo" src={logo} alt="" /> : client.mark}
       </div>
       <div className="mcp-client-copy">
-        <div className="mcp-client-title-row">
-          <h3 className="mcp-client-name">{client.name}</h3>
-          <span className="status-pill" data-tone={client.tone}>
-            {client.badge}
-          </span>
-        </div>
+        <h3 className="mcp-client-name">{client.name}</h3>
         <p className="mcp-client-detail">{client.detail}</p>
-        {flash ? (
-          <p className="mcp-client-flash" role="status">
-            {flash}
-          </p>
-        ) : null}
       </div>
+      <span className="status-pill" data-tone={client.tone}>{client.badge}</span>
       <div className="mcp-client-actions">
         {client.primaryLabel && client.primaryKind ? (
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            disabled={client.state === 'connecting'}
+            disabled={disabled}
+            aria-label={`${client.primaryLabel} · ${client.name}`}
             onClick={onPrimary}
           >
             {client.primaryLabel}

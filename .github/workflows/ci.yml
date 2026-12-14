@@ -43,6 +43,10 @@ jobs:
       - name: Start a new tool renderer checks
         run: node scripts/run-electron-smoke.mjs scripts/smoke-starter-ui.cjs
 
+      - name: Survey skip and light theme checks
+        run: SHELF_UI_SKIP_SURVEY=1 SHELF_UI_APPEARANCE=light node scripts/run-electron-smoke.mjs scripts/smoke-starter-ui.cjs
+      - name: Design, team, collection and capability gap checks
+        run: node scripts/run-electron-smoke.mjs scripts/smoke-design-team-ui.cjs
       - name: Renderer UX checks
         run: node scripts/run-electron-smoke.mjs scripts/smoke-renderer-ux.cjs
 

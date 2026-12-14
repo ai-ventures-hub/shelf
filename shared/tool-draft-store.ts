@@ -4,6 +4,7 @@
  * by being written into the library. The GUI accept path calls registerProject.
  */
 import fs from 'node:fs'
+import { nextRevision } from './revision'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { atomicWriteFileSync, withFileLockSync } from './atomic-file'
@@ -188,8 +189,8 @@ export class ToolDraftStore {
           'That folder is already in the Shelf library. It updates in place; nothing was staged.',
         )
       }
-      const now = new Date().toISOString()
       const existing = live.find((draft) => canonicalFolderKey(draft.projectPath) === key)
+      const now = nextRevision(existing?.updatedAt)
       const overrides = input.overrides || {}
       const description = cleanText(input.description, MAX_DESCRIPTION_CHARS)
       const capabilities = cleanCapabilities(input.capabilities)
@@ -234,9 +235,15 @@ export class ToolDraftStore {
     })
   }
 
-  delete(id: string): void {
+  delete(id: string, expectedUpdatedAt?: string): void {
     withFileLockSync(this.filePath, () => {
       const data = this.read()
+      if (expectedUpdatedAt !== undefined) {
+        const draft = data.drafts.find(item => item.id === id)
+        if (!draft) throw new Error('That draft is no longer waiting.')
+        if (draft.updatedAt !== expectedUpdatedAt)
+          throw new Error('This draft changed after it was shown. Review it again before rejecting.')
+      }
       data.drafts = data.drafts.filter((draft) => draft.id !== id)
       this.write(data)
     })

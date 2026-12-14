@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.7.0 - 2026-12-13
+
+- **Library and tool details.** Switch between grid, list and compact views, find a tool with ⌘F, and use Quick Open with ⌘K. Review launch issues, logs and previous runs from the tool page.
+- **Adding tools.** Review a folder and its setup requirements before running anything. Start a project from an example or your own idea, preview its design profile, then choose when to launch it or hand it to an agent.
+- **Needs you and Activity.** Review agent drafts, follow an event to its exact run and see which client made a request. Claude Code and Claude Desktop now appear separately.
+- **Collections, profiles and team tools.** Edit membership and launch order together, preview light and dark designs, and review shared tools before installing them. Turn a capability gap into a project brief.
+- **Settings and connections.** Review client status and control which tools agents can use. The redesigned screens support keyboard navigation and smaller windows in both themes.
+- **First launch.** Skip survey opens Shelf without submitting answers. Skip contact clears any name and email already entered.
+- **Fixes.** Shelf protects revised drafts and collections from stale edits, keeps deleted tools from reappearing after a save, and preserves multiline environment values when editing unrelated fields. Updated runtime and packaging dependencies.
+
 ## 2.6.0 - 2026-11-26
 
 - **Gateway.** A connected agent can use a tool's own MCP server or local

@@ -1,5 +1,10 @@
+import { gapStarterPath } from '../lib/gapLinks'
+import { AlertCircle, CheckCircle2, FileCheck2, History, Lightbulb, Play, ScrollText } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { DraftReviewList } from '../components/DraftReviewList'
+import { ToolIcon } from '../components/ToolIcon'
+import { notify } from '../components/feedback/Toasts'
 import { useCapabilityGaps } from '../hooks/useCapabilityGaps'
 import { useLibrary } from '../hooks/useLibrary'
 import { useToolDrafts } from '../hooks/useToolDrafts'
@@ -7,280 +12,140 @@ import { useUiMode } from '../hooks/useUiMode'
 import { errorText } from '../lib/errorText'
 import { friendlyLaunchError } from '../lib/launchErrorCopy'
 import { formatRelativeTime } from '../lib/relativeTime'
-import type { RegisterOutcome } from '../types'
 
-const DRAFT_OUTCOME_COPY: Partial<Record<RegisterOutcome, string>> = {
-  saved: 'Saved to your library. Launch it whenever you want it running.',
-  needs_setup: 'Saved. It still needs setup before it can run.',
-  saved_needs_review: 'Saved. Review the launch command before you run it.',
-  saved_launch_failed: 'Saved, but the first launch failed. The draft is cleared.',
-  launched: 'Saved and running.',
-  invalid_folder: 'That folder is gone. The draft is still here.',
-}
-
-/**
- * Unified "Needs you" inbox: merges crashed/errored tools, staged agent
- * registrations waiting for approval, and open capability gaps into one calm
- * decision queue so the user does not have to check three separate pages.
- */
 export function NeedsYouPage() {
-  const { tools, states, startTool } = useLibrary()
-  const { drafts, error: draftError, refresh: refreshDrafts } = useToolDrafts()
+  const library = useLibrary()
+  const { drafts, loading: draftsLoading, error: draftError, refresh: refreshDrafts } = useToolDrafts()
   const { isDeveloper } = useUiMode()
-  const { gaps: openGaps } = useCapabilityGaps({
-    status: 'open',
-    limit: 50,
-    enabled: isDeveloper,
-    withSuggestions: false,
-  })
+  const requests = useCapabilityGaps({ status: 'open', limit: 200, enabled: isDeveloper, withSuggestions: false })
+  const [launching, setLaunching] = useState<string | null>(null)
+  const failed = library.tools.filter((tool) => library.states[tool.id]?.status === 'error')
+  const gaps = isDeveloper ? requests.gaps : []
+  const count = failed.length + drafts.length + gaps.length
+  const loading = library.loading || draftsLoading || (isDeveloper && requests.loading)
+  const errors = [
+    { label: 'tools', error: library.loadFailed && (library.error || 'Library unavailable.'), retry: library.refresh },
+    { label: 'drafts', error: draftError, retry: refreshDrafts },
+    { label: 'capability gaps', error: isDeveloper && requests.error, retry: requests.refresh },
+  ].filter((source) => source.error)
 
-  const [busyKey, setBusyKey] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  const erroredTools = tools.filter((tool) => states[tool.id]?.status === 'error')
-  const totalCount = erroredTools.length + drafts.length + (isDeveloper ? openGaps.length : 0)
-
-  async function retryTool(toolId: string, reassignPort = false) {
-    setBusyKey(`tool:${toolId}`)
-    setNotice(null)
+  async function retryTool(toolId: string, reassignPort: boolean) {
+    setLaunching(toolId)
     try {
-      await startTool(toolId, reassignPort ? { onPortConflict: 'reassign' } : undefined)
+      await library.startTool(toolId, reassignPort ? { onPortConflict: 'reassign' } : undefined)
     } catch (err) {
-      setNotice(errorText(err))
+      notify(errorText(err), { tone: 'error' })
     } finally {
-      setBusyKey(null)
-    }
-  }
-
-  async function decideDraft(id: string, shownRevision: string, accept: boolean) {
-    setBusyKey(`draft:${id}`)
-    setNotice(null)
-    try {
-      if (accept) {
-        const result = await window.shelf.acceptToolDraft(id, shownRevision)
-        setNotice(DRAFT_OUTCOME_COPY[result.outcome] || `Saved (${result.outcome}).`)
-      } else {
-        await window.shelf.rejectToolDraft(id)
-      }
-      await refreshDrafts()
-    } catch (err) {
-      setNotice(errorText(err))
-      await refreshDrafts()
-    } finally {
-      setBusyKey(null)
+      setLaunching(null)
     }
   }
 
   return (
-    <>
-      <header className="page-header">
+    <div className="review-page">
+      <header className="page-header page-header-compact">
         <div className="page-header-copy">
-          <p className="eyebrow">Inbox</p>
           <h1 className="page-title">Needs you</h1>
-          <p className="page-lede">
-            Everything waiting on a decision — crashed tools, agent registrations, and open requests — in one place.
+          <p className="page-meta" role="status">
+            {loading ? 'Checking for updates…' : errors.length ? 'Some items may be out of date.' :
+              count ? `${count} ${count === 1 ? 'item needs' : 'items need'} your attention` : 'You’re up to date.'}
           </p>
         </div>
-        <div className="action-row">
-          <Link className="btn btn-quiet btn-sm" to="/activity">
-            Activity timeline
-          </Link>
-        </div>
+        <Link className="btn btn-quiet" to="/activity"><History size={16} aria-hidden /> View activity</Link>
       </header>
 
-      {draftError ? (
-        <div className="warning-card" role="alert" style={{ marginBottom: '1rem' }}>
-          {draftError}
+      {errors.map(({ label, error, retry }) => (
+        <div className="warning-card" role="alert" key={label}>
+          Could not load {label}. {error} <button className="btn btn-sm" onClick={() => void retry()}>Retry</button>
         </div>
-      ) : null}
-      {notice ? (
-        <p className="activity-notice" role="status">
-          {notice}
-        </p>
-      ) : null}
-
-      {totalCount === 0 ? (
+      ))}
+      {!count && !loading && !errors.length && (
         <div className="empty-state">
           <div>
+            <CheckCircle2 size={36} aria-hidden />
             <h2>All clear</h2>
-            <p>No broken tools, waiting drafts, or open requests right now.</p>
-            <div className="empty-state-actions">
-              <Link className="btn btn-primary" to="/">
-                Back to library
-              </Link>
-              <Link className="btn btn-quiet" to="/activity">
-                View activity
-              </Link>
-            </div>
+            <p>There are no errors or pending decisions to review.</p>
+            <Link className="btn btn-primary" to="/">Back to library</Link>
           </div>
         </div>
-      ) : (
-        <div className="inbox-sections">
-          {erroredTools.length > 0 ? (
-            <section className="inbox-section" aria-labelledby="inbox-errors-title">
-              <div className="inbox-section-head">
-                <h2 id="inbox-errors-title">Tools needing attention</h2>
-                <span className="nav-count">{erroredTools.length}</span>
-              </div>
-              <div className="draft-list">
-                {erroredTools.map((tool) => {
-                  const st = states[tool.id]
-                  const busy = busyKey === `tool:${tool.id}`
-                  return (
-                    <article key={tool.id} className="draft-card inbox-error-card">
-                      <header className="draft-card-head">
-                        <h3>
-                          <Link to={`/tools/${encodeURIComponent(tool.id)}`}>{tool.name}</Link>
-                        </h3>
-                        {st?.startedAt ? (
-                          <time dateTime={st.startedAt}>{formatRelativeTime(st.startedAt)}</time>
-                        ) : null}
-                      </header>
-                      <p className="activity-detail">
-                        {st?.code ? friendlyLaunchError(st.code) : st?.message || 'Stopped with an error.'}
-                        {st?.detail ? (
-                          <>
-                            {' '}
-                            <code>{st.detail}</code>
-                          </>
-                        ) : null}
-                      </p>
-                      <div className="action-row" style={{ margin: '0.75rem 0 0' }}>
-                        {st?.code === 'port_in_use' ? (
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            disabled={busyKey !== null}
-                            onClick={() => void retryTool(tool.id, true)}
-                          >
-                            {busy ? 'Launching…' : 'Launch on a free port'}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            disabled={busyKey !== null}
-                            onClick={() => void retryTool(tool.id, false)}
-                          >
-                            {busy ? 'Launching…' : 'Retry launch'}
-                          </button>
-                        )}
-                        {st?.remedy === 'edit_env' ? (
-                          <Link className="btn btn-quiet btn-sm" to={`/tools/${tool.id}/edit?focus=env`}>
-                            Edit env vars
-                          </Link>
-                        ) : null}
-                        <Link className="btn btn-quiet btn-sm" to={`/tools/${tool.id}/runs`}>
-                          View logs
-                        </Link>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-            </section>
-          ) : null}
-
-          {drafts.length > 0 ? (
-            <section className="inbox-section" aria-labelledby="inbox-drafts-title">
-              <div className="inbox-section-head">
-                <h2 id="inbox-drafts-title">Waiting for your approval</h2>
-                <span className="nav-count">{drafts.length}</span>
-              </div>
-              <div className="draft-list">
-                {drafts.map((draft) => {
-                  const busy = busyKey === `draft:${draft.id}`
-                  return (
-                    <article key={draft.id} className="draft-card">
-                      <header className="draft-card-head">
-                        <h3>{draft.name}</h3>
-                        <time dateTime={draft.updatedAt}>{formatRelativeTime(draft.updatedAt)}</time>
-                      </header>
-                      <dl className="draft-facts">
-                        <div>
-                          <dt>Folder</dt>
-                          <dd>{draft.projectPath}</dd>
-                        </div>
-                        <div>
-                          <dt>Command</dt>
-                          <dd>
-                            <code>{draft.launchCommand || 'No command detected'}</code>
-                          </dd>
-                        </div>
-                        {draft.client ? (
-                          <div>
-                            <dt>From</dt>
-                            <dd>{draft.client}</dd>
-                          </div>
-                        ) : null}
-                        {draft.remotePreview ? (
-                          <div>
-                            <dt>Remote preview</dt>
-                            <dd>Requested for paired phones.</dd>
-                          </div>
-                        ) : null}
-                      </dl>
-                      <div className="action-row" style={{ margin: '0.75rem 0 0' }}>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          disabled={busyKey !== null}
-                          onClick={() => void decideDraft(draft.id, draft.updatedAt, true)}
-                        >
-                          {busy ? 'Saving…' : 'Accept'}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-quiet btn-sm"
-                          disabled={busyKey !== null}
-                          onClick={() => void decideDraft(draft.id, draft.updatedAt, false)}
-                        >
-                          Reject
-                        </button>
-                        <Link className="btn btn-quiet btn-sm" to="/drafts">
-                          Details
-                        </Link>
-                      </div>
-                    </article>
-                  )
-                })}
-              </div>
-            </section>
-          ) : null}
-
-          {isDeveloper && openGaps.length > 0 ? (
-            <section className="inbox-section" aria-labelledby="inbox-gaps-title">
-              <div className="inbox-section-head">
-                <h2 id="inbox-gaps-title">Open capability gaps</h2>
-                <Link className="btn btn-quiet btn-sm" to="/gaps">
-                  View all ({openGaps.length})
-                </Link>
-              </div>
-              <ol className="activity-list">
-                {openGaps.slice(0, 8).map((gap) => (
-                  <li key={gap.id} className="activity-row">
-                    <div className="activity-row-main">
-                      <span className="activity-kind">
-                        Asked {gap.occurrenceCount}× · {formatRelativeTime(gap.lastRequestedAt)}
-                      </span>
-                      <strong>{gap.task || gap.capabilities.join(', ')}</strong>
-                      {gap.reason ? <p className="activity-detail">{gap.reason}</p> : null}
-                    </div>
-                    <div className="action-row" style={{ margin: 0 }}>
-                      <Link
-                        className="btn btn-quiet btn-sm"
-                        to={`/tools/start?gap=${encodeURIComponent(gap.id)}`}
-                      >
-                        Build tool
-                      </Link>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
-        </div>
       )}
-    </>
+
+      {failed.length > 0 && (
+        <section aria-labelledby="inbox-errors-title">
+          <div className="inbox-section-head">
+            <h2 id="inbox-errors-title"><AlertCircle size={17} aria-hidden /> Tool errors</h2>
+            <span className="nav-count">{failed.length}</span>
+          </div>
+          <div className="panel">
+            {failed.map((tool) => {
+              const state = library.states[tool.id]
+              const path = `/tools/${encodeURIComponent(tool.id)}`
+              const conflict = state.code === 'port_in_use'
+              const port = state.port ?? tool.port
+              const message = conflict && port ? `Port ${port} is busy. Launching on a free port saves the new port for this tool.`
+                : state.code ? friendlyLaunchError(state.code) : state.message || 'Stopped with an error.'
+              return (
+                <article className="inbox-row" key={tool.id}>
+                  <ToolIcon name={tool.name} iconLucide={tool.iconLucide} iconPath={tool.iconPath}
+                    iconColor={tool.iconColor} iconBackground={tool.iconBackground} />
+                  <div>
+                    <h3>
+                      <Link to={path}>{tool.name}</Link>
+                      {state.startedAt && <time dateTime={state.startedAt} title={new Date(state.startedAt).toLocaleString()}>
+                        Started {formatRelativeTime(state.startedAt)}
+                      </time>}
+                    </h3>
+                    <p>{message}</p>
+                    {state.detail && state.detail !== message && (
+                      <details><summary>Technical details</summary><code>{state.detail}</code></details>
+                    )}
+                  </div>
+                  <div className="review-actions">
+                    <Link className="btn btn-quiet btn-sm" to={`${path}/runs`}><ScrollText size={14} aria-hidden /> View logs</Link>
+                    {state.remedy === 'edit_env' && <Link className="btn btn-quiet btn-sm" to={`${path}/edit?focus=env`}>Edit variables</Link>}
+                    {(state.remedy === 'repick_folder' || state.remedy === 'edit_command') &&
+                      <Link className="btn btn-quiet btn-sm" to={`${path}/edit`}>Edit tool</Link>}
+                    <button className="btn btn-primary btn-sm" disabled={launching !== null || library.loadFailed}
+                      onClick={() => void retryTool(tool.id, conflict)}>
+                      <Play size={14} aria-hidden />{launching === tool.id ? 'Launching…' : conflict ? 'Launch on a free port' : 'Retry launch'}
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {drafts.length > 0 && (
+        <section aria-labelledby="inbox-drafts-title">
+          <div className="inbox-section-head">
+            <h2 id="inbox-drafts-title"><FileCheck2 size={17} aria-hidden /> Pending approval</h2>
+            <span className="nav-count">{drafts.length}</span>
+          </div>
+          <DraftReviewList drafts={drafts} disabled={!!draftError} />
+        </section>
+      )}
+
+      {gaps.length > 0 && (
+        <section aria-labelledby="inbox-gaps-title">
+          <div className="inbox-section-head">
+            <h2 id="inbox-gaps-title"><Lightbulb size={17} aria-hidden /> Open capability gaps</h2>
+            <span className="nav-count">{gaps.length}</span>
+            <Link className="detail-link" to="/gaps">View all gaps</Link>
+          </div>
+          <div className="panel">
+            {gaps.slice(0, 8).map((gap) => (
+              <article key={gap.id} className="inbox-row">
+                <div>
+                  <h3>{gap.task || gap.capabilities.join(', ')}</h3>
+                  <p>{gap.reason} Requested {gap.occurrenceCount}× · {formatRelativeTime(gap.lastRequestedAt)}</p>
+                </div>
+                <Link className="btn btn-quiet btn-sm" to={gapStarterPath(gap)}>Build tool</Link>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
   )
 }

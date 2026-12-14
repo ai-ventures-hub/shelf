@@ -86,10 +86,7 @@ export function readTeamCatalogs(root = resolveShelfDataRoot()): TeamCatalog[] {
   }
 }
 
-/** Repo key a catalog entry and an installed tool's source.repo share. */
-export function catalogRepoKey(repo: string): string {
-  return repo.trim().toLowerCase().replace(/\.git$/, '').replace(/\/+$/, '')
-}
+export { catalogRepoKey } from './catalog-repo-key'
 
 /** "github.com/your-team/tools" reads better than the whole clone URL. */
 export function nameFromUrl(url: string): string {

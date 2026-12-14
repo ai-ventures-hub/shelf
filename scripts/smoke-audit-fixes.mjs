@@ -325,7 +325,7 @@ try {
           res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }))
         }).on('error', reject)
       })
-      assert.equal(proxied.status, 200)
+      assert.equal(proxied.status, 200, proxied.body)
       assert.equal(proxied.body, 'ipv6-ok')
       assert.equal(seenHeaders.origin, `http://[::1]:${v6Port}`)
       assert.equal(seenHeaders.referer, `http://[::1]:${v6Port}/page`)

@@ -172,9 +172,9 @@ New tools you start in Shelf go in `~/Shelf Tools/` unless you choose another fo
 
 **No account. No cloud sync. No telemetry.**
 
-Shelf makes exactly one outbound network request, once per install: a first-launch onboarding survey.
+The optional first-launch survey goes to shelfmcp.com. Choose **Skip survey** to send nothing.
 The payload is your survey answers (what you shelved first, your role, how you heard about Shelf,
-which agents you use), an optional name and email you can skip, plus app version and platform. No tool
+which agents you use), an optional name and email you can skip, plus app version, platform and submission time. No tool
 names, no file paths, nothing recurring. The endpoint is
 [`site/src/app/api/onboarding/route.ts`](site/src/app/api/onboarding/route.ts) if you'd rather read it
 than take our word for it.
@@ -198,6 +198,8 @@ Requires macOS and Node.js 22.12 or newer.
 The temporary minimatch overrides in both package manifests patch the packaging and lint
 dependency trees. Remove them when those upstream dependencies adopt a fixed minimatch
 range, then rerun both dependency audits and the packaging and lint checks.
+The desktop build also overrides the packager’s tar 7 dependency with tar 8.
+Remove that override once electron-builder and node-gyp both use patched versions.
 
 Store writes use owner-marked lock directories. Crash recovery preserves live
 owners even when a lock is old. Legacy file locks are preserved and time out;

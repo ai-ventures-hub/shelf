@@ -29,9 +29,9 @@ interface LibraryContextValue {
   /** The library itself could not be read (not a recovery notice). */
   loadFailed: boolean
   refresh: () => Promise<void>
-  saveTool: (tool: Tool) => Promise<Tool>
+  saveTool: (tool: Tool, mode?: 'create' | 'update') => Promise<Tool>
   deleteTool: (id: string) => Promise<void>
-  saveCollection: (collection: Collection) => Promise<Collection>
+  saveCollection: (collection: Collection, expectedUpdatedAt?: string) => Promise<Collection>
   deleteCollection: (id: string) => Promise<void>
   startTool: (id: string, options?: StartOptions) => Promise<void>
   stopTool: (id: string) => Promise<void>
@@ -137,8 +137,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [refresh, refreshHealth])
 
   const saveTool = useCallback(
-    async (tool: Tool) => {
-      const saved = await window.shelf.saveTool(tool)
+    async (tool: Tool, mode: 'create' | 'update' = 'update') => {
+      const saved = await window.shelf.saveTool(tool, mode)
       await refresh()
       return saved
     },
@@ -154,8 +154,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   )
 
   const saveCollection = useCallback(
-    async (collection: Collection) => {
-      const saved = await window.shelf.saveCollection(collection)
+    async (collection: Collection, expectedUpdatedAt?: string) => {
+      const saved = await window.shelf.saveCollection(collection, expectedUpdatedAt)
       await refresh()
       return saved
     },

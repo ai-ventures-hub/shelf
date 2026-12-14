@@ -92,6 +92,10 @@ export function LucideIconPicker({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label="Search Lucide icons"
+            onKeyDown={(event) => {
+              // Searching inside a tool form must never submit the entire form.
+              if (event.key === 'Enter') event.preventDefault()
+            }}
           />
           <div
             id={listId}

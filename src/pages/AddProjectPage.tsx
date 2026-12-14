@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, ChevronLeft, FolderOpen, FolderPlus, Play, SlidersHorizontal, SquareTerminal } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLibrary } from '../hooks/useLibrary'
 import { usePrefs } from '../hooks/usePrefs'
@@ -17,12 +18,14 @@ export function AddProjectPage() {
   const [description, setDescription] = useState('')
   const [command, setCommand] = useState('')
   const [runSetup, setRunSetup] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<'save' | 'run' | null>(null)
+  const busy = pending !== null
   const [inspecting, setInspecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
-  const guard = useUnsavedChanges(Boolean(review), busy)
   const existing = review?.tool || tools.find((tool) => tool.projectPath === review?.suggestion?.projectPath)
+
+  const guard = useUnsavedChanges(Boolean(review && !existing), busy)
 
   async function inspect(folder: string) {
     const ticket = ++generation.current
@@ -66,7 +69,7 @@ export function AddProjectPage() {
 
   async function save(autoLaunch: boolean) {
     if (!review || busy) return
-    setBusy(true)
+    setPending(autoLaunch ? 'run' : 'save')
     setError(null)
     try {
       const result = await window.shelf.registerProject(projectPath, {
@@ -93,48 +96,39 @@ export function AddProjectPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setBusy(false)
+      setPending(null)
     }
   }
 
   return (
     <>
       {guard.prompt}
-      <header className="page-header page-header-compact">
-        <div className="page-header-copy">
-          <p className="eyebrow">Add tool</p>
-          <h1 className="page-title">Add a project</h1>
-          <p>
-            Start with a folder. Shelf detects how to run it. Review the command before anything is
-            installed or started.
-          </p>
-        </div>
-        <Link className="btn" to="/tools/start">
-          Start a new tool instead
-        </Link>
-      </header>
-      <section className="panel project-review">
-        <button
-          className="btn btn-primary"
-          disabled={busy || inspecting}
-          onClick={() => void chooseFolder()}
-        >
-          {inspecting
-            ? 'Inspecting folder…'
-            : projectPath
-              ? 'Choose another folder'
-              : 'Choose project folder'}
-        </button>
-        <p className="muted">You can also drop a project folder into Shelf.</p>
-        {projectPath && (
-          <p className="project-path">
-            <code>{projectPath}</code>
-          </p>
+      <div className="add-project">
+        <Link to="/" className="tool-breadcrumb"><ChevronLeft size={14} aria-hidden /> Library</Link>
+        <header className="page-header">
+          <h1 className="page-title">{review && !existing ? 'Review project' : 'Add a tool'}</h1>
+        </header>
+        {projectPath ? (
+          <div className="panel project-folder">
+            <FolderOpen size={21} aria-hidden />
+            <code className="project-path">{projectPath}</code>
+            <button type="button" className="btn btn-quiet btn-sm" disabled={busy || inspecting}
+              onClick={() => void chooseFolder()}>Choose another folder</button>
+          </div>
+        ) : (
+          <section className="panel project-drop">
+            <FolderOpen size={54} strokeWidth={1.5} aria-hidden />
+            <h2>Drop a project folder here</h2>
+            <p>Shelf detects the launch command and port. You’ll review the settings before anything runs.</p>
+            <button type="button" className="btn btn-primary" disabled={busy || inspecting}
+              onClick={() => void chooseFolder()}>Choose project folder</button>
+          </section>
         )}
+        {inspecting && <p role="status">Inspecting folder…</p>}
         {error && (
-          <div className="form-error" role="alert">
+          <div className="warning-card" role="alert">
             {error}
-            {projectPath && (
+            {projectPath && !review && (
               <button
                 className="btn"
                 onClick={() => void inspect(projectPath)}
@@ -160,8 +154,8 @@ export function AddProjectPage() {
               </button>
             </div>
           ) : (
-            <>
-              <h2>How Shelf will run this project</h2>
+            <section className="panel project-review">
+              <h2 className="panel-title"><SquareTerminal size={17} aria-hidden /> Launch settings</h2>
               <label className="field">
                 <span className="field-label">Name</span>
                 <input
@@ -172,7 +166,7 @@ export function AddProjectPage() {
                 />
               </label>
               <label className="field">
-                <span className="field-label">What does it do?</span>
+                <span className="field-label">Description</span>
                 <input
                   className="field-input"
                   value={description}
@@ -236,7 +230,7 @@ export function AddProjectPage() {
                   disabled={busy || !name.trim() || !command.trim()}
                   onClick={() => void save(false)}
                 >
-                  Add without running
+                  {pending === 'save' ? 'Saving…' : 'Add without running'}
                 </button>
                 <button
                   className="btn btn-primary"
@@ -248,21 +242,32 @@ export function AddProjectPage() {
                   }
                   onClick={() => void save(true)}
                 >
-                  {busy ? 'Saving and preparing project…' : 'Add and run'}
+                  <Play size={15} aria-hidden />
+                  {pending === 'run' ? 'Saving and preparing project…' : 'Add and run'}
                 </button>
               </div>
-              {busy && (
+              {pending === 'run' && (
                 <p role="status">
                   Setup can take a few minutes. Keep Shelf open until it finishes.
                 </p>
               )}
-            </>
+            </section>
           ))}
-      </section>
-      <p>
-        <Link to={`/tools/new/manual${location.search}`}>Configure a tool manually</Link> — for
-        commands without a project folder or advanced configuration.
-      </p>
+        {!inspecting && (
+          <nav className="project-choices" aria-label="Other ways to add a tool">
+            <Link to={`/tools/new/manual${location.search}`} className="panel">
+              <SlidersHorizontal size={21} aria-hidden />
+              <span>Configure manually<small>Enter a command and choose your settings.</small></span>
+              <ArrowRight size={16} aria-hidden />
+            </Link>
+            <Link to="/tools/start" className="panel">
+              <FolderPlus size={21} aria-hidden />
+              <span>Start a new tool<small>Turn an idea into a project for your agent.</small></span>
+              <ArrowRight size={16} aria-hidden />
+            </Link>
+          </nav>
+        )}
+      </div>
     </>
   )
 }

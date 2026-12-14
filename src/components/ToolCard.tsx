@@ -189,27 +189,30 @@ function ToolCardView({
         </div> : null}
         {hasControls ? (
           <div className="tool-card-controls">
-            {onToggleFavorite ? (
+            {!live ? (
               <button
                 type="button"
-                className={`btn btn-quiet btn-sm btn-icon control-favorite${
-                  tool.favorite ? ' is-active' : ''
-                }`}
-                title={tool.favorite ? 'Remove from favorites' : 'Add to favorites'}
-                aria-label={
-                  tool.favorite
-                    ? `Remove ${tool.name} from favorites`
-                    : `Add ${tool.name} to favorites`
-                }
-                aria-pressed={tool.favorite}
-                disabled={pending === 'favorite'}
-                onClick={() => onToggleFavorite(tool)}
+                className="btn btn-quiet btn-sm control-launch"
+                title={pending === 'launch' ? 'Launching…' : 'Launch'}
+                aria-label={`Launch ${tool.name}`}
+                disabled={pending === 'launch' || pending === 'stop'}
+                onClick={() => onLaunch?.(tool)}
               >
-                <Star
-                  size={13}
-                  fill={tool.favorite ? 'currentColor' : 'none'}
-                  aria-hidden
-                />
+                <Play size={13} aria-hidden />
+                Launch
+              </button>
+            ) : null}
+            {tool.url && status === 'running' && onOpenUrl ? (
+              <button
+                type="button"
+                className="btn btn-quiet btn-sm control-open"
+                title="Open in browser"
+                aria-label={`Open ${tool.name} in browser`}
+                disabled={pending === 'open'}
+                onClick={() => onOpenUrl(tool)}
+              >
+                <ExternalLink size={13} aria-hidden />
+                Open
               </button>
             ) : null}
             {live ? (
@@ -225,19 +228,7 @@ function ToolCardView({
               >
                 <Square size={13} aria-hidden />
               </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-quiet btn-sm btn-icon control-launch"
-                title={pending === 'launch' ? 'Launching…' : 'Launch'}
-                aria-label={`Launch ${tool.name}`}
-                disabled={pending === 'launch' || pending === 'stop'}
-                onClick={() => onLaunch?.(tool)}
-              >
-                {/* Triangles lean left; 1px nudge optically centers it. */}
-                <Play size={13} aria-hidden style={{ marginLeft: 1 }} />
-              </button>
-            )}
+            ) : null}
             {onTogglePreview ? (
               <button
                 type="button"
@@ -258,19 +249,30 @@ function ToolCardView({
                 disabled={pending === 'preview' || Boolean(previewBlocker(tool))}
                 onClick={() => onTogglePreview(tool)}
               >
-                <Smartphone size={13} aria-hidden />
+                <Smartphone size={15} aria-hidden />
               </button>
             ) : null}
-            {tool.url && status === 'running' && onOpenUrl ? (
+            {onToggleFavorite ? (
               <button
                 type="button"
-                className="btn btn-quiet btn-sm btn-icon control-open"
-                title="Open in browser"
-                aria-label={`Open ${tool.name} in browser`}
-                disabled={pending === 'open'}
-                onClick={() => onOpenUrl(tool)}
+                className={`btn btn-quiet btn-sm btn-icon control-favorite${
+                  tool.favorite ? ' is-active' : ''
+                }`}
+                title={tool.favorite ? 'Remove from favorites' : 'Add to favorites'}
+                aria-label={
+                  tool.favorite
+                    ? `Remove ${tool.name} from favorites`
+                    : `Add ${tool.name} to favorites`
+                }
+                aria-pressed={tool.favorite}
+                disabled={pending === 'favorite'}
+                onClick={() => onToggleFavorite(tool)}
               >
-                <ExternalLink size={13} aria-hidden />
+                <Star
+                  size={15}
+                  fill={tool.favorite ? 'currentColor' : 'none'}
+                  aria-hidden
+                />
               </button>
             ) : null}
           </div>
@@ -302,7 +304,8 @@ export const ToolCard = memo(ToolCardView, (prev, next) =>
   prev.onLaunch === next.onLaunch &&
   prev.onStop === next.onStop &&
   prev.onOpenUrl === next.onOpenUrl &&
-  prev.onToggleFavorite === next.onToggleFavorite,
+  prev.onToggleFavorite === next.onToggleFavorite &&
+  prev.onTogglePreview === next.onTogglePreview,
 )
 
 /** Dense row used by the library list view. */
@@ -393,8 +396,8 @@ export function ToolListRow({
               {pending === 'launch' ? 'Launching…' : 'Launch'}
             </button>
           )}
-          <Link className="btn btn-quiet btn-sm" to={`/tools/${tool.id}`}>
-            Open
+          <Link className="btn btn-quiet btn-sm" to={`/tools/${tool.id}`} aria-label={`Details for ${tool.name}`}>
+            Details
           </Link>
         </div>
       </td>

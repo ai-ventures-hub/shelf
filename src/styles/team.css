@@ -1,113 +1,50 @@
-/* Team Tools (1.4) — catalog sections and their entry rows. */
-
-.team-add {
-  display: flex;
-  gap: 0.5rem;
-  align-items: stretch;
-  margin-bottom: 1rem;
+/* Catalog tools and subscriptions */
+.team-page { container:team / inline-size; }
+.team-page .toolbar .field-input { width:auto; max-width:100%; font-size:.86rem; }
+.team-page .toolbar .field-hint { margin:0 0 0 auto; }
+.team-catalog.panel { overflow:visible; }
+.team-catalog-head.panel-header { padding:var(--space-4); gap:var(--space-3); }
+.team-catalog-head > div:first-child { flex:1 1 240px; min-width:0; }
+.team-catalog-head h2,.team-catalog-actions,.team-entry-action,.team-entry-action > span,.team-entry-repo {
+  display:flex;
+  gap:var(--space-2);
+  align-items:center;
 }
-
-/* The URL box is the app's own field primitive (primitives.css) — it only
-   needs to flex here. Anything else re-invents the input and renders
-   browser-default chrome next to a styled button. */
-.team-add .field-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.team-catalog {
-  margin-bottom: 1.5rem;
-  padding: 1rem 1.1rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--panel);
-}
-
-.team-catalog-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-  margin-bottom: 0.75rem;
-}
-
-.team-catalog-name {
-  margin: 0;
-  font-size: 1rem;
-  font-weight: 650;
-}
-
-.team-catalog-meta {
-  margin: 0.15rem 0 0;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
-.team-catalog-actions {
-  display: flex;
-  gap: 0.4rem;
-}
-
-.team-catalog-empty {
-  margin: 0.5rem 0 0;
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
-.team-entries {
-  display: grid;
-  gap: 0.5rem;
-}
-
+.team-catalog-head h2,.team-entry h3 { margin:0; font-size:.96rem; font-weight:660; letter-spacing:-.015em; }
+.team-catalog-head h2 svg { color:var(--brand-strong); flex:none; }
+.team-catalog-actions { flex-wrap:wrap; }
+.team-catalog-head p,.team-entry p,.team-catalog-empty { margin:3px 0 0; font-size:.85rem; color:var(--muted); }
+.team-catalog-head p { font-size:.8rem; }
+.team-catalog-empty,.team-catalog :is(.warning-card,.share-status) { margin:var(--space-4); }
+.team-entries { padding:0 var(--space-4); margin:0; list-style:none; }
 .team-entry {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.7rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--panel-raised);
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:start;
+  padding-block:var(--space-4);
+  gap:var(--space-3);
 }
-
-.team-entry-main {
-  min-width: 0;
-}
-
-.team-entry-name {
-  font-size: 0.95rem;
-  font-weight: 600;
-}
-
-.team-entry-desc {
-  margin: 0.2rem 0 0;
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-/* The repo is the only actionable field in an entry, so it stays visible
-   rather than hidden behind a tooltip. */
-.team-entry-repo {
-  margin: 0.25rem 0 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.75rem;
-  color: var(--subtle);
-  overflow-wrap: anywhere;
-}
-
-.team-entry-caps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.4rem;
-}
-
-.team-entry-action {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  flex: none;
+.team-entry-main { min-width:0; }
+.team-entry + .team-entry { border-top:1px solid var(--line); }
+.team-entry .tool-icon { width:40px; height:40px; border-radius:11px; font-size:1rem; }
+.team-entry .team-entry-repo { font: .76rem/1.5 var(--font-mono); margin-top:6px; gap:6px; }
+.team-entry-repo svg { flex-shrink:0; }
+.team-entry-caps { display:flex; flex-wrap:wrap; gap:6px; margin-top:var(--space-2); }
+.team-entry-caps .tag-chip { white-space:normal; max-width:100%; }
+.team-entry-caps details { font-size:.8rem; color:var(--muted); }
+.team-entry-caps summary { cursor:pointer; width:fit-content; }
+.team-entry-action { align-self:center; gap:var(--space-3); }
+.team-entry-action > span { gap:4px; color:var(--success); font-size:.8rem; font-weight:570; }
+.team-entry-action button { color:var(--brand-strong); }
+.team-add.name-prompt { width:min(490px,100%); }
+.team-add .name-prompt-title,.team-add .name-prompt-actions { margin:0; }
+.team-add > p,.catalog-starter > p { font-size:.88rem; color:var(--muted); }
+.team-add .warning-card p,.team-catalog .warning-card p { margin:0; }
+.team-add .warning-card button,.team-catalog .warning-card button { max-width:100%; white-space:normal; margin-top:var(--space-2); }
+@container team (max-width:680px) {
+  .team-page .library-search { flex-basis:100%; max-width:none; }
+  .team-entry { grid-template-columns:auto minmax(0,1fr); }
+  .team-entry-action { grid-column:2; }
 }
 
 /* Catalog picker inside the Share with team sheet. */
@@ -154,6 +91,19 @@
   font-weight: 600;
 }
 
-.catalog-starter { width: min(640px, 100%); }
-.catalog-tool-options { display: grid; gap: 8px; max-height: 220px; overflow-y: auto; }
-.catalog-preview { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.catalog-starter { width:min(600px,100%); overflow-wrap:anywhere; }
+.catalog-starter fieldset { border:0; margin:var(--space-4) 0 0; padding:0; min-width:0; }
+.catalog-starter legend { font-size:.85rem; font-weight:600; margin-bottom:var(--space-2); }
+.catalog-tool-options,.catalog-preview {
+  padding:var(--space-2) var(--space-3);
+  max-height:min(220px,32vh);
+  overflow:auto;
+  border:1px solid var(--line);
+  background:var(--input);
+  border-radius:var(--radius-control);
+  font-size:.85rem;
+}
+.catalog-tool-options label { display:flex; gap:var(--space-2); align-items:center; cursor:pointer; min-height:35px; }
+.catalog-tool-options label + label { border-top:1px solid var(--line); }
+.catalog-tool-options input { accent-color:var(--brand); }
+.catalog-preview { white-space:pre-wrap; font: .79rem/1.5 var(--font-mono); }

@@ -34,6 +34,8 @@ type Runnable = QuickOpenCandidate & {
 }
 
 interface QuickOpenProps {
+  open: boolean
+  onClose: () => void
   /** Electron has no window.prompt — parent owns the name dialogs. */
   onRequestNewCollection?: () => void
   onRequestNewDesignProfile?: () => void
@@ -41,31 +43,24 @@ interface QuickOpenProps {
 
 /**
  * Command palette for tools, collections, and common nav actions.
- * Opened via View → Quick Open… (⌘K) from the Electron menu.
+ * The shell opens it from the sidebar or the View menu (⌘K).
  */
 export function QuickOpen({
+  open,
+  onClose,
   onRequestNewCollection,
   onRequestNewDesignProfile,
-}: QuickOpenProps = {}) {
+}: QuickOpenProps) {
   const navigate = useNavigate()
   const { isDeveloper } = useUiMode()
   const { tools, collections, states, startTool, stopTool, restartTool } = useLibrary()
   const { profiles: designProfiles } = useDesignProfiles()
-  const [open, setOpen] = useState(false)
   // Recent receipts for relaunch / jump-to-tool, read only while open.
   const { receipts } = useReceipts({ limit: 8, enabled: open })
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-
-  // Menu accelerator toggles the palette (second ⌘K closes).
-  useEffect(() => {
-    if (!window.shelf) return
-    return window.shelf.onQuickOpen(() => {
-      setOpen((prev) => !prev)
-    })
-  }, [])
 
   useEffect(() => {
     if (!open) {
@@ -279,11 +274,7 @@ export function QuickOpen({
         subtitle: 'Group tools into a shelf destination',
         keywords: ['folder', 'group'],
         boost: 8,
-        run: () => {
-          // Close palette first so the name dialog is not buried under it.
-          setOpen(false)
-          onRequestNewCollection?.()
-        },
+        run: () => onRequestNewCollection?.(),
       },
       {
         id: 'action:library',
@@ -346,11 +337,7 @@ export function QuickOpen({
         subtitle: 'Start a brand profile agents can apply',
         keywords: ['brand', 'branding', 'create', 'design'],
         boost: 6,
-        run: () => {
-          // Close palette first so the name dialog is not buried under it.
-          setOpen(false)
-          onRequestNewDesignProfile?.()
-        },
+        run: () => onRequestNewDesignProfile?.(),
       },
       {
         id: 'action:mcp',
@@ -415,7 +402,7 @@ export function QuickOpen({
   // in a toast instead of vanishing.
   async function runPrimary(item: Runnable | undefined) {
     if (!item) return
-    setOpen(false)
+    onClose()
     try {
       await item.run()
     } catch (err) {
@@ -425,7 +412,7 @@ export function QuickOpen({
 
   async function runSecondary(item: Runnable | undefined) {
     if (!item?.runSecondary) return
-    setOpen(false)
+    onClose()
     try {
       await item.runSecondary()
     } catch (err) {
@@ -436,7 +423,7 @@ export function QuickOpen({
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       e.preventDefault()
-      setOpen(false)
+      onClose()
       return
     }
     if (e.key === 'ArrowDown') {
@@ -467,7 +454,7 @@ export function QuickOpen({
   if (!open) return null
 
   return (
-    <Modal open={open} onDismiss={() => setOpen(false)} busy={false} aria-label="Quick Open"
+    <Modal open={open} onDismiss={onClose} busy={false} aria-label="Quick Open"
       className="quick-open-backdrop"
     >
       <div
@@ -478,6 +465,7 @@ export function QuickOpen({
         <input
           ref={inputRef}
           className="quick-open-input"
+          aria-label="Search Quick Open"
           type="search"
           placeholder="Search tools, collections, recent runs…"
           value={query}

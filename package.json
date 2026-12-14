@@ -1,7 +1,7 @@
 {
   "name": "shelf",
   "productName": "Shelf",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "private": true,
   "description": "Local tool library for macOS — launch the tools you build and share them with your AI agents over MCP",
   "main": "dist-electron/electron/main.js",
@@ -206,6 +206,7 @@
     "node": ">=22.12.0"
   },
   "overrides": {
-    "minimatch@>=7 <11.0.1": "^11.0.5"
+    "minimatch@>=7 <11.0.1": "^11.0.5",
+    "tar@^7": "^8.1.8"
   }
 }

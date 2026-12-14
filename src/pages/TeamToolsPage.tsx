@@ -1,262 +1,286 @@
-import { CatalogStarterDialog } from '../components/sharing/CatalogStarterDialog'
-import { formatRelativeTime } from '../lib/relativeTime'
-/**
- * Team Tools (1.4) — the catalogs this Mac subscribes to and what's in them.
- *
- * A catalog is a git repo holding one `catalog.json`. Shelf reads that file
- * and nothing else out of the repo. Every entry is a POINTER: Install hands
- * its repo to the same stage → consent sheet → confirm path a shelf:// link
- * uses, so the sheet stays the only thing that can authorize setup or launch.
- * Nothing on this page runs anything.
- */
+import { ArrowUpRight, BookOpen, Check, Download, FolderGit2, GitBranch, Plus, RefreshCw } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { catalogRepoKey } from '../../shared/catalog-repo-key'
+import { LibrarySearch } from '../components/LibrarySearch'
+import { Modal } from '../components/Modal'
+import { OverflowMenu } from '../components/OverflowMenu'
+import { ToolIcon } from '../components/ToolIcon'
+import { useConfirm } from '../components/feedback/ConfirmDialog'
+import { notify } from '../components/feedback/Toasts'
+import { CatalogStarterDialog } from '../components/sharing/CatalogStarterDialog'
 import { useLibrary } from '../hooks/useLibrary'
+import { errorText } from '../lib/errorText'
+import { formatRelativeTime } from '../lib/relativeTime'
 import { requestAddShared } from '../lib/sharingEvents'
-import type { CatalogEntry, ShareFailure, TeamCatalog } from '../types'
+import type { CatalogEntry, ShareFailure, TeamCatalog, Tool } from '../types'
 
 function FailureCard({ failure }: { failure: ShareFailure }) {
+  const command = failure.remedyCommand
+  const [copied, setCopied] = useState(false)
   return (
     <div className="warning-card" role="alert">
-      <p style={{ margin: 0 }}>{failure.message}</p>
-      {failure.remedy ? (
-        <p style={{ margin: '0.4rem 0 0', color: 'var(--muted)' }}>{failure.remedy}</p>
-      ) : null}
-      {failure.remedyCommand ? (
-        <button
-          type="button"
-          className="btn btn-quiet btn-sm"
-          style={{ marginTop: '0.5rem' }}
-          onClick={() => void navigator.clipboard.writeText(failure.remedyCommand as string)}
-        >
-          Copy {failure.remedyCommand}
+      <p>{failure.message}</p>
+      {failure.remedy && <p>{failure.remedy}</p>}
+      {command && (
+        <button type="button" className="btn btn-quiet btn-sm"
+          onClick={() => void navigator.clipboard.writeText(command).then(() => setCopied(true))
+            .catch(() => notify('Could not copy the command.', { tone: 'error' }))}>
+          {copied ? 'Copied' : `Copy ${command}`}
         </button>
-      ) : null}
+      )}
     </div>
   )
 }
 
-function EntryRow({
-  entry,
-  installedId,
-  onInstall,
-}: {
-  entry: CatalogEntry
-  /** Library id when this repo is already on the shelf, else undefined. */
-  installedId?: string
-  onInstall: () => void
-}) {
+function AddCatalogDialog({ close, onAdded }: { close: () => void; onAdded: (catalog: TeamCatalog) => void }) {
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<ShareFailure | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!url.trim() || busy) return
+    setBusy(true)
+    setFailure(null)
+    try {
+      const result = await window.shelf.addTeamCatalog(url.trim())
+      if (result.ok) onAdded(result.catalog)
+      else setFailure(result)
+    } catch (err) {
+      setFailure({ ok: false, code: 'unknown', message: errorText(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
-    <div className="team-entry">
+    <Modal open onDismiss={close} busy={busy} aria-labelledby="add-catalog-title">
+      <form className="name-prompt team-add stack" onSubmit={submit}>
+        <h2 className="name-prompt-title" id="add-catalog-title">Add team catalog</h2>
+        <p>Enter your team’s Git repository to read its catalog.json file. You choose which tools to install.</p>
+        <label className="field">
+          <span className="field-label">Catalog repository URL</span>
+          <input type="text" className="field-input" value={url} autoFocus
+            placeholder="https://github.com/your-team/shelf-catalog"
+            autoComplete="off" spellCheck={false} disabled={busy} onChange={(e) => setUrl(e.target.value)} />
+        </label>
+        {failure && <FailureCard failure={failure} />}
+        <div className="name-prompt-actions">
+          <button type="button" className="btn btn-quiet" disabled={busy} onClick={close}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={busy || !url.trim()}>
+            {busy ? 'Fetching…' : 'Add catalog'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function EntryRow({ entry, installed, disabled }: { entry: CatalogEntry; installed?: Tool; disabled: boolean }) {
+  return (
+    <li className="team-entry">
+      <ToolIcon name={entry.name} iconLucide={installed?.iconLucide} iconPath={installed?.iconPath}
+        iconColor={installed?.iconColor} iconBackground={installed?.iconBackground} />
       <div className="team-entry-main">
-        <strong className="team-entry-name">{entry.name}</strong>
-        {entry.description ? <p className="team-entry-desc">{entry.description}</p> : null}
-        <p className="team-entry-repo" title={entry.repo}>
-          {entry.repo}
-        </p>
-        {entry.capabilities.length > 0 ? (
+        <h3>{entry.name}</h3>
+        {entry.description && <p>{entry.description}</p>}
+        <p className="team-entry-repo"><GitBranch size={13} aria-hidden />{entry.repo}</p>
+        {!!entry.capabilities.length && (
           <div className="team-entry-caps">
-            {entry.capabilities.slice(0, 4).map((cap) => (
-              <span className="tag-chip" key={cap}>
-                {cap}
-              </span>
-            ))}
+            {entry.capabilities.slice(0, 4).map((cap, i) => <span className="tag-chip" key={i}>{cap}</span>)}
+            {entry.capabilities.length > 4 && <details>
+              <summary>+{entry.capabilities.length - 4} more</summary>{entry.capabilities.slice(4).join(' · ')}
+            </details>}
           </div>
-        ) : null}
+        )}
       </div>
       <div className="team-entry-action">
-        {installedId ? (
+        {installed ? (
           <>
-            <span className="tag-chip">On your shelf</span>
-            <Link className="btn btn-quiet btn-sm" to={`/tools/${installedId}`}>
-              Open
+            <span><Check size={14} aria-hidden /> Installed</span>
+            <Link className="btn btn-quiet btn-sm" aria-label={`Open ${entry.name}`} to={`/tools/${encodeURIComponent(installed.id)}`}>
+              Open <ArrowUpRight size={14} aria-hidden />
             </Link>
           </>
         ) : (
-          <button type="button" className="btn btn-primary btn-sm" onClick={onInstall}>
-            Install
+          <button className="btn btn-quiet btn-sm" disabled={disabled}
+            aria-label={`Review install for ${entry.name}`}
+            onClick={() => requestAddShared({ repo: entry.repo, autoFetch: true })}>
+            <Download size={14} aria-hidden /> Review install
           </button>
         )}
       </div>
-    </div>
+    </li>
   )
 }
 
 export function TeamToolsPage() {
-  const { tools } = useLibrary()
-  const [starterOpen, setStarterOpen] = useState(false)
+  const { tools, loading: readingTools, loadFailed, refresh: reloadTools } = useLibrary()
+  const confirm = useConfirm()
+  const [dialog, setDialog] = useState<'add' | 'create' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [catalogs, setCatalogs] = useState<TeamCatalog[]>([])
   const [loading, setLoading] = useState(true)
-  const [url, setUrl] = useState('')
+  const [query, setQuery] = useState('')
+  const [status, setStatus] = useState('all')
   const [busy, setBusy] = useState<string | null>(null)
-  const [failure, setFailure] = useState<ShareFailure | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [failure, setFailure] = useState<{ id: string; reason: ShareFailure } | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
-    try { setCatalogs(await window.shelf.listTeamCatalogs()); setError(null) }
-    catch (err) { setError(err instanceof Error ? err.message : String(err)) }
-    finally { setLoading(false) }
+    try {
+      setCatalogs(await window.shelf.listTeamCatalogs())
+      setError(null)
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setLoading(false)
+    }
   }, [])
 
-  useEffect(() => {
-    void load()
-  }, [load])
+  useEffect(() => { void load() }, [load])
 
-  // A tool installed from a catalog carries the entry's repo as its source,
-  // which is what lets an entry say "on your shelf" instead of offering a
-  // second install of the same thing.
-  const installedByRepo = new Map<string, string>()
+  const installed = new Map<string, Tool>()
   for (const tool of tools) {
-    const repo = tool.source?.repo
-    if (repo) installedByRepo.set(repo.toLowerCase().replace(/\.git$/, ''), tool.id)
+    if (tool.source?.repo) installed.set(catalogRepoKey(tool.source.repo), tool)
   }
-  const installedIdFor = (repo: string): string | undefined =>
-    installedByRepo.get(repo.toLowerCase().replace(/\.git$/, ''))
+  const term = query.trim().toLowerCase()
+  const filtered = !!term || status !== 'all'
+  const locked = !!busy || loading
+  const shown = catalogs.map((catalog) => ({
+    catalog,
+    entries: catalog.entries.filter((entry) => {
+      if (status !== 'all' && installed.has(catalogRepoKey(entry.repo)) !== (status === 'installed')) return false
+      return [catalog.name, entry.name, entry.repo, entry.description, ...entry.capabilities]
+        .some((value) => value?.toLowerCase().includes(term))
+    }),
+  })).filter(({ entries }) => !filtered || entries.length)
+  const count = shown.reduce((n, item) => n + item.entries.length, 0)
 
-  async function run(key: string, action: () => Promise<void>) {
-    if (busy) return
-    setBusy(key); setError(null); setFailure(null); setNotice(null)
-    try { await action() } catch (err) { setError(err instanceof Error ? err.message : String(err)) }
-    finally { setBusy(null) }
+  function clearFilters() {
+    setStatus('all')
+    setQuery('')
   }
-  async function addCatalog(event: FormEvent) {
-    event.preventDefault()
-    if (!url.trim()) return
-    await run('add', async () => {
-      const result = await window.shelf.addTeamCatalog(url.trim())
-      if (!result.ok) { setFailure(result); return }
-      setUrl('')
-      if (result.empty) setNotice(`${result.catalog.name} has no catalog.json yet. Share a tool with the team to start it.`)
+
+  async function update(catalog: TeamCatalog, remove = false) {
+    if (locked) return
+    if (remove && !await confirm({
+      title: `Unsubscribe from ${catalog.name}?`,
+      message: catalog.hasUnpushedEntry
+        ? 'This deletes the local catalog copy, including changes that haven’t reached the remote. Installed tools stay in your library.'
+        : 'Shelf will delete its local copy of this catalog. Installed tools and the remote repository stay intact.',
+      confirmLabel: 'Unsubscribe',
+      cancelLabel: 'Keep catalog',
+      danger: true,
+    })) return
+    setBusy(catalog.id)
+    setFailure(null)
+    try {
+      if (remove) {
+        await window.shelf.removeTeamCatalog(catalog.id)
+        notify(`Unsubscribed from ${catalog.name}.`)
+        clearFilters()
+      } else {
+        const result = await window.shelf.refreshTeamCatalog(catalog.id)
+        if (!result.ok) setFailure({ id: catalog.id, reason: result })
+        else notify(`Refreshed ${result.catalog.name}.`, { tone: 'success' })
+      }
       await load()
-    })
-  }
-  async function refresh(catalog: TeamCatalog) {
-    await run(catalog.id, async () => { const result = await window.shelf.refreshTeamCatalog(catalog.id); if (!result.ok) setFailure(result); await load() })
-  }
-  async function remove(catalog: TeamCatalog) {
-    await run(catalog.id, async () => { await window.shelf.removeTeamCatalog(catalog.id); setNotice(`Unsubscribed from ${catalog.name}. Installed tools stay on your shelf.`); await load() })
+    } catch (err) {
+      setFailure({ id: catalog.id, reason: { ok: false, code: 'unknown', message: errorText(err) } })
+    } finally {
+      setBusy(null)
+    }
   }
 
   return (
-    <>
-      <header className="page-header">
+    <div className="team-page">
+      <header className="page-header page-header-compact">
         <div className="page-header-copy">
-          <p className="eyebrow">Team</p>
           <h1 className="page-title">Team Tools</h1>
-          <p className="page-lede">
-            Install and share tools through a Git repository your team controls.
-          </p>
+          <p className="page-meta">Browse tools shared through your team’s Git repositories.</p>
+        </div>
+        <div className="team-catalog-actions">
+          <button className="btn btn-quiet" disabled={locked || readingTools || loadFailed} onClick={() => setDialog('create')}>
+            <BookOpen size={15} aria-hidden /> Create catalog
+          </button>
+          <button className="btn btn-primary" disabled={locked} onClick={() => setDialog('add')}>
+            <Plus size={16} aria-hidden /> Add catalog
+          </button>
         </div>
       </header>
-
-      <section className="panel"><div className="panel-body stack"><h2>Start a team library</h2><p>Generate a catalog from tools already on your shelf, then publish it through your Git host.</p><button className="btn" disabled={Boolean(busy)} onClick={() => setStarterOpen(true)}>Create a team catalog</button></div></section>
-      <h2>Open an existing team catalog</h2>
-      <form className="team-add" onSubmit={addCatalog}>
-        <input
-          type="text"
-          className="field-input"
-          value={url}
-          placeholder="https://github.com/your-team/shelf-catalog"
-          aria-label="Catalog repository URL"
-          autoComplete="off"
-          spellCheck={false}
-          disabled={Boolean(busy)}
-          onChange={(e) => setUrl(e.target.value)}
-        />
-        <button type="submit" className="btn btn-primary" disabled={Boolean(busy) || !url.trim()}>
-          {busy === 'add' ? 'Fetching…' : 'Add catalog'}
-        </button>
-      </form>
-
-      {loading && <p role="status">Loading team catalogs…</p>}
-      {error && <p role="alert" className="form-error">{error} <button className="btn" disabled={Boolean(busy) || loading} onClick={() => void load()}>Retry</button></p>}
-      {starterOpen && <CatalogStarterDialog tools={tools} onClose={() => setStarterOpen(false)} />}
-      {failure ? <FailureCard failure={failure} /> : null}
-      {notice ? (
-        <div className="share-status" role="status">
-          {notice}
+      {loadFailed && <div role="alert" className="warning-card">Could not check installed tools. <button className="btn btn-sm" onClick={() => void reloadTools()}>Retry</button></div>}
+      {error && <div role="alert" className="warning-card">{error} <button className="btn btn-sm" disabled={locked} onClick={() => void load()}>Retry</button></div>}
+      {dialog === 'create' && <CatalogStarterDialog tools={tools} onClose={() => setDialog(null)} />}
+      {dialog === 'add' && <AddCatalogDialog close={() => setDialog(null)} onAdded={(catalog) => {
+        setDialog(null)
+        setFailure(null)
+        clearFilters()
+        notify(`Subscribed to ${catalog.name}.`, { tone: 'success' })
+        void load()
+      }} />}
+      {catalogs.length > 0 && (
+        <div className="toolbar" role="search" aria-label="Filter team tools">
+          <LibrarySearch label="Search tools, catalogs or capabilities" value={query} onChange={setQuery} />
+          <select className="field-input" aria-label="Installation status" disabled={readingTools || loadFailed}
+            value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="all">All tools</option>
+            <option value="installed">Installed</option>
+            <option value="available">Available to install</option>
+          </select>
+          {filtered && <button className="btn btn-quiet btn-sm" onClick={clearFilters}>Clear filters</button>}
+          <span className="field-hint" role="status">{count} {count === 1 ? 'tool' : 'tools'} · {shown.length} {shown.length === 1 ? 'catalog' : 'catalogs'}</span>
         </div>
-      ) : null}
-
-      {!loading && catalogs.length === 0 ? (
+      )}
+      {loading && !catalogs.length && <p role="status">Loading team catalogs…</p>}
+      {!loading && !error && !shown.length && (
         <div className="empty-state">
           <div>
-            <h2>No team catalogs yet</h2>
-            <p>
-              Use Create a team catalog to generate the file, or paste an existing team’s repository URL above. Anyone who can clone that repo is on the team, so access is
-              whatever your git host already says it is.
-            </p>
+            <FolderGit2 size={36} aria-hidden />
+            <h2>{filtered ? 'No matching tools' : 'No team catalogs yet'}</h2>
+            <p>{filtered ? 'Try a different search or installation status.' :
+              'Add an existing catalog with its Git URL, or create a catalog file from your local tools. Your Git host controls access.'}</p>
           </div>
         </div>
-      ) : null}
-
-      {catalogs.map((catalog) => (
-        <section className="team-catalog" key={catalog.id}>
-          <header className="team-catalog-head">
+      )}
+      {shown.map(({ catalog, entries }) => (
+        <section className="team-catalog panel" key={catalog.id} aria-label={catalog.name}>
+          <header className="team-catalog-head panel-header">
             <div>
-              <h2 className="team-catalog-name">{catalog.name}</h2>
-              <p className="team-catalog-meta">
-                {catalog.entries.length} {catalog.entries.length === 1 ? 'tool' : 'tools'} ·
-                fetched {formatRelativeTime(catalog.lastFetchedAt, 'never fetched', 24)}
-              </p>
+              <h2><FolderGit2 size={17} aria-hidden /> {catalog.name}</h2>
+              <p>{catalog.lastFetchedAt ? `Fetched ${formatRelativeTime(catalog.lastFetchedAt, '', 24)}` : 'Never fetched'} · {catalog.url}</p>
             </div>
             <div className="team-catalog-actions">
-              <button
-                type="button"
-                className="btn btn-quiet btn-sm"
-                disabled={Boolean(busy)}
-                onClick={() => void refresh(catalog)}
-              >
-                {busy === catalog.id ? 'Refreshing…' : 'Refresh'}
+              <button className="btn btn-quiet btn-sm" disabled={locked} aria-label={`Refresh ${catalog.name}`}
+                onClick={() => void update(catalog)}>
+                <RefreshCw size={14} aria-hidden className={busy === catalog.id ? 'update-spinner' : undefined} /> Refresh
               </button>
-              <button
-                type="button"
-                className="btn btn-quiet btn-sm"
-                disabled={Boolean(busy)}
-                onClick={() => void remove(catalog)}
-              >
-                Unsubscribe
-              </button>
+              <OverflowMenu label={`${catalog.name} actions`} items={[
+                { id: 'unsubscribe', label: 'Unsubscribe', danger: true, disabled: locked, onSelect: () => void update(catalog, true) },
+              ]} />
             </div>
           </header>
-
-          {catalog.lastError ? (
+          {failure?.id === catalog.id ? <FailureCard failure={failure.reason} /> :
+            catalog.lastError && <div className="warning-card" role="alert">Last refresh failed. {catalog.lastError}</div>}
+          {catalog.hasUnpushedEntry && (
             <div className="warning-card" role="alert">
-              Last refresh failed: {catalog.lastError}
+              A local catalog change hasn’t reached the remote. Refresh preserves it. Push when Git can reach the repository.
             </div>
-          ) : null}
-          {catalog.hasUnpushedEntry ? (
-            <div className="warning-card" role="alert">
-              An entry you shared with this team is committed here but hasn't reached the remote
-              yet. Refresh keeps it; push it when git can reach the repo.
-            </div>
-          ) : null}
-          {catalog.warnings?.map((warning) => (
-            <div className="share-status" role="status" key={warning}>
-              {warning}
-            </div>
-          ))}
-
-          {catalog.entries.length === 0 ? (
-            <p className="team-catalog-empty">
-              Nothing published yet. Open a tool with a git remote and use Share with team.
-            </p>
-          ) : (
-            <div className="team-entries">
-              {catalog.entries.map((entry) => (
-                <EntryRow
-                  key={entry.repo}
-                  entry={entry}
-                  installedId={installedIdFor(entry.repo)}
-                  onInstall={() => requestAddShared({ repo: entry.repo, autoFetch: true })}
-                />
+          )}
+          {catalog.warnings?.map((warning) => <div className="share-status" role="status" key={warning}>{warning}</div>)}
+          {entries.length ? (
+            <ul className="team-entries">
+              {entries.map((entry) => (
+                <EntryRow key={entry.repo} entry={entry} installed={installed.get(catalogRepoKey(entry.repo))}
+                  disabled={readingTools || loadFailed || locked} />
               ))}
-            </div>
+            </ul>
+          ) : (
+            <p className="team-catalog-empty">Nothing published yet. Open a tool with a Git remote and choose Share with team.</p>
           )}
         </section>
       ))}
-    </>
+    </div>
   )
 }
