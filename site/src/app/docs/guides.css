@@ -283,3 +283,77 @@
   .guide-prompt figcaption { padding-inline: 10px; }
   .guide-prompt blockquote { padding: 14px; }
 }
+
+@media (min-width: 901px) {
+  .docs-compare {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 44px;
+  }
+  .docs-compare h2 { grid-column: 1 / -1; }
+}
+
+.guide-article #demo {
+  margin-top: 28px;
+  scroll-margin-top: calc(var(--header-h) + 24px);
+}
+.guide-article .landing-video-frame { aspect-ratio: 16 / 9; }
+.guide-article .landing-video[data-state="poster"] .landing-video-control {
+  left: 76%;
+  white-space: nowrap;
+  background: var(--av-accent-hover);
+  color: var(--av-text-on-accent);
+}
+@media (max-width: 540px) {
+  .guide-article .landing-video[data-state="poster"] .landing-video-control { padding: 12px; }
+  .guide-article .landing-video[data-state="poster"] .landing-video-control span { display: none; }
+}
+.guide-article .landing-video figcaption {
+  text-align: left;
+  color: var(--av-text-secondary);
+  font-size: 14px;
+}
+
+.guide-comparison table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--guide-copy);
+}
+.guide-comparison caption {
+  text-align: left;
+  font-size: 22px;
+  font-weight: var(--av-weight-bold);
+  color: var(--av-text-primary);
+  margin: 6px 0 10px;
+}
+.guide-comparison :is(th, td) {
+  padding: 14px;
+  vertical-align: top;
+  border-bottom: 1px solid var(--av-border-default);
+}
+.guide-comparison th { color: var(--av-text-primary); }
+.guide-comparison [scope="rowgroup"] {
+  background: var(--av-bg-panel);
+  font-size: 14px;
+  padding-block: 8px;
+}
+.guide-comparison thead th:last-child { color: var(--av-accent-hover); }
+.guide-comparison a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  color: var(--av-accent-text);
+  font-size: 14px;
+}
+.guide-comparison a:hover { text-decoration: underline; }
+.guide-comparison a svg { flex: none; }
+@media (max-width: 500px) {
+  .guide-comparison table { font-size: 14px; }
+  .guide-comparison :is(th, td) { padding: 10px 6px; }
+}

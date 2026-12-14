@@ -5,6 +5,7 @@ export const sections = [
   { name: 'Using Shelf', slugs: ['getting-started', 'local-projects', 'launch-stacks', 'phone-companion'] },
   { name: 'AI integrations', slugs: ['claude-code', 'claude-desktop', 'cursor', 'codex'] },
   { name: 'Working together', slugs: ['project-memory', 'sharing-tools', 'agencies', 'ai-builders'] },
+  { name: 'Compare workflows', slugs: ['shelf-vs-terminal', 'shelf-vs-raycast', 'shelf-vs-vscode-tasks'], comparison: true },
 ] as const
 
 export type Slug = (typeof sections)[number]['slugs'][number]
@@ -20,6 +21,11 @@ type Guide = {
   intro: string
   art: Illustration
   steps: Step[]
+  comparison?: {
+    other: string
+    source: string
+    rows: [topic: string, alternative: string, shelf: string][]
+  }
   prompt?: string
   example: Step
   help: Step
@@ -241,5 +247,77 @@ export const guides: Record<Slug, Guide> = {
     example: ['A test you can run next month', 'Make a sample file with three rows. Give two rows the same email address and different dates. Decide which row should survive, then check that the output has two rows and preserves the expected date. Use fictional contacts for the test.'],
     help: ['Search misses a tool you already built', 'Confirm the correct project folder is registered and give the entry a specific description. “Removes duplicate contacts from a CSV” gives your agent more to match than “Helper 2”.'],
     related: ['claude-code', 'project-memory'],
+  },
+  'shelf-vs-raycast': {
+    label: 'Shelf vs Raycast',
+    title: 'Shelf vs Raycast Script Commands on Mac',
+    description: 'Choose between a Raycast Script Command and a Shelf project for Mac automation. Compare inputs, output, launch status and a real image workflow.',
+    intro: 'A script that resizes one image and exits is a good fit for Raycast. A local image editor that stays open on a port is easier to revisit in Shelf. You can keep both shortcuts.',
+    art: 'command',
+    comparison: {
+      other: 'Raycast Script Commands',
+      source: 'https://github.com/raycast/script-commands#readme',
+      rows: [
+        ['Setup', 'Add metadata to an executable script in a registered directory.', 'Pick a project folder and review its command and port.'],
+        ['Input', 'Pass up to three arguments from the launcher.', 'Save a repeatable command. Use the launched app for interactive input.'],
+        ['Feedback', 'Choose an output mode such as inline or full output.', 'Open the run log and check whether the configured port is listening.'],
+      ],
+    },
+    steps: [
+      ['Try a single file', 'Pick a test image. If you already have a resize script, use a Raycast argument for the file path and have it print where the output went. This keeps a quick action a keystroke away.'],
+      ['Try a review session', 'For a browser tool that compares several crops, add its project to Shelf. Confirm the port, launch it and open the preview. Return to the same running tool for the next image.'],
+      ['Choose the shortcut by the job', 'Keep the script for repeatable exports. Use the preview when you need to inspect a crop or change the quality. Stop the server from Shelf when the review ends.'],
+    ],
+    example: ['A shortcut for both', 'If you already use Raycast, a Script Command can run open "shelf://quick-open" on macOS. Choose the project in Shelf and use its saved launch settings. This lets you keep a single shortcut even as your library grows.'],
+    help: ['Does this cover Raycast extensions?', 'This comparison covers Script Commands. An extension with its own interface and storage can support a different workflow.'],
+    related: ['getting-started', 'local-projects'],
+  },
+  'shelf-vs-vscode-tasks': {
+    label: 'Shelf vs VS Code Tasks',
+    title: 'Shelf vs VS Code Tasks for local development',
+    description: 'Compare VS Code Tasks and Shelf for starting an API and frontend, sharing build steps and checking whether a local server is ready.',
+    intro: 'Keep build steps in VS Code when your team wants the same tasks in every checkout. Use Shelf when the frontend, API and helpers live in different folders and you want to start them together from your Mac.',
+    art: 'library',
+    comparison: {
+      other: 'VS Code Tasks',
+      source: 'https://code.visualstudio.com/docs/debugtest/tasks',
+      rows: [
+        ['Configuration', 'Define shared tasks in .vscode/tasks.json or use detected tasks.', 'Save tools locally and group projects into collections.'],
+        ['Order', 'Use dependsOn and dependsOrder to sequence tasks.', 'Arrange tools in Launch order and enable Start in order.'],
+        ['Readiness', 'Use a background problem matcher to signal when a watch task is ready.', 'Check for a listening port on a configured server, then inspect the app.'],
+      ],
+    },
+    steps: [
+      ['Keep the shared command in the project', 'Suppose your team uses npm run dev for the storefront. Reference that script in the VS Code task and save the same command in Shelf. When the development flags change, edit the script once.'],
+      ['Decide how the API signals readiness', 'A server can keep running indefinitely. For a sequential VS Code task, configure a background matcher that recognizes the API’s ready message. In Shelf, save the API’s actual listening port and put the API first in a collection.'],
+      ['Start from one place', 'For a debugging session, run the configured task in VS Code. For a design review with the editor closed, launch the collection from Shelf. Stop the first run before trying the second.'],
+    ],
+    example: ['A useful split for a team', 'Commit the build task with the repository. Keep personal preview tools, such as an image inspector from another project, in a Shelf collection alongside the storefront. Teammates can still use the shared build without installing Shelf.'],
+    help: ['The port is open but the app is blank', 'A listening socket can precede a database connection or a completed asset build. Check the logs and load a real page before sharing a preview.'],
+    related: ['launch-stacks', 'sharing-tools'],
+  },
+  'shelf-vs-terminal': {
+    label: 'Shelf vs Terminal',
+    title: 'Shelf vs Terminal for running npm scripts on Mac',
+    description: 'Find the right npm script in Terminal, save it in Shelf and decide which local development commands are worth turning into one-click launches.',
+    intro: 'Use Terminal to explore unfamiliar scripts, change flags and answer prompts. Once you keep typing the same command in the same folder, you can save that combination in Shelf and launch it by name.',
+    art: 'folder',
+    comparison: {
+      other: 'Terminal with npm',
+      source: 'https://docs.npmjs.com/cli/v11/commands/npm-run/',
+      rows: [
+        ['Discovery', 'Run npm run to list the package scripts.', 'Inspect suggested launch settings for the folder you select.'],
+        ['Input', 'Type flags or respond to interactive prompts.', 'Repeat a reviewed command that can run unattended.'],
+        ['Next session', 'Return to the directory and rerun the command.', 'Search by project name with ⌘K and check its status before starting.'],
+      ],
+    },
+    steps: [
+      ['Find a repeatable command', 'In a trusted project folder, inspect package.json and run npm run. If the project defines a dev script, try npm run dev. Note the folder and the actual URL printed at startup.'],
+      ['Save the working setup', 'Stop the foreground server with Control-C. Add that folder to Shelf. Compare the proposed command and port with your terminal output. Give the tool a name you will recognize a month from now.'],
+      ['Reopen the project', 'Launch it from Shelf, open the URL and check the page. If a setup step asks for input, stop the run, complete that step in Terminal and try the saved command again.'],
+    ],
+    example: ['One repository, two dev scripts', 'In a repository with separate web and API packages, both scripts might be called dev. Save the web and API folders as separate tools. You can use the same npm command for both while keeping their logs and ports distinct.'],
+    help: ['A reason to stay in Terminal', 'If every run needs a different input path, an interactive login or a one-time flag, keep that step in your shell. Shelf is most useful for the part you repeat.'],
+    related: ['getting-started', 'launch-stacks'],
   },
 }

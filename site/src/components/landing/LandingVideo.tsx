@@ -30,7 +30,7 @@ type LandingVideoProps = {
   playLabel: string
   poster: string
   src: string
-  variant: 'how' | 'agent'
+  variant: 'how' | 'agent' | 'overview'
 }
 
 function subscribeToMediaQuery(query: string, onChange: () => void) {

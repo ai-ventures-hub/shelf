@@ -31,7 +31,7 @@ export default function GuideIndex() {
       </div>
       <nav className="docs-index" aria-label="Browse guides">
         {sections.map(section => (
-          <section key={section.name}>
+          <section key={section.name} className={'comparison' in section ? 'docs-compare' : undefined}>
             <h2>{section.name}</h2>
             {section.slugs.map(slug => (
               <Link key={slug} prefetch={false} href={guidePath(slug)}>

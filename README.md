@@ -2,24 +2,46 @@
 
 <img src="docs/brand/shelf-readme-banner.png" alt="Shelf" width="100%">
 
-# Shelf
+# Shelf — a local project launcher and MCP server for macOS
 
-**You build the tools. Shelf keeps them.**
+Keep the scripts and dev servers you build in one searchable Mac library.
+Save the folder, command and port once. Launch by name, check what’s running
+and read the logs from Shelf or a connected AI app.
 
-A local library for the scripts, dev servers, and one-offs you write for yourself — with remembered
-launch commands, live status, and logs. Plus a bundled MCP server, so Claude, Cursor, and Codex can
-query what you've built, launch it, and honestly record what's missing.
+**Free · MIT · Apple silicon (M1 or later) · No Shelf account required**
 
-[**Download for macOS**](https://shelfmcp.com/download) · [shelfmcp.com](https://shelfmcp.com) · MIT · No account
+[**Download for Mac**](https://shelfmcp.com/download?utm_source=github&utm_medium=referral&utm_campaign=shelf_launch) ·
+[Watch the 30-second demo](https://shelfmcp.com/docs/getting-started?utm_source=github&utm_medium=referral&utm_campaign=shelf_launch#demo) ·
+[Read the guides](https://shelfmcp.com/docs)
 
 </div>
 
----
+## Try it with an existing project
 
-<!-- TODO: record shelf-demo.gif (shot list in the copy pack), then restore:
-![Shelf in use](docs/brand/shelf-demo.gif)
--->
+1. Add a trusted project folder and review the suggested command and port.
+2. Choose **Launch**. For a web app, wait for **Running** and open the local URL.
+3. Stop it. The next time you need it, press `⌘K` in Shelf and search by name.
 
+[![Shelf library showing running and stopped local tools. Watch the demo.](site/public/app-library.png)](https://shelfmcp.com/docs/getting-started#demo)
+
+### Connect your AI app (optional)
+
+Open **AI Connections** and follow the setup guide for
+[Claude Code](https://shelfmcp.com/docs/claude-code),
+[Claude Desktop](https://shelfmcp.com/docs/claude-desktop),
+[Cursor](https://shelfmcp.com/docs/cursor) or
+[OpenAI Codex](https://shelfmcp.com/docs/codex). Then try asking your agent this question.
+
+> Which of my Shelf tools can optimize images? Show their folders and status without starting anything.
+
+The bundled Model Context Protocol (MCP) server shares the library with connected clients.
+Review what you connect. Agents can launch saved commands with your user permissions.
+
+### Where Shelf fits
+
+- [Manage local dev servers](https://shelfmcp.com/docs/local-projects) and [start a stack in order](https://shelfmcp.com/docs/launch-stacks).
+- [Preview on your phone](https://shelfmcp.com/docs/phone-companion) or [hand off a project](https://shelfmcp.com/docs/project-memory).
+- Compare Shelf with [Terminal](https://shelfmcp.com/docs/shelf-vs-terminal), [Raycast Script Commands](https://shelfmcp.com/docs/shelf-vs-raycast) and [VS Code Tasks](https://shelfmcp.com/docs/shelf-vs-vscode-tasks).
 
 ## What it does
 
@@ -28,7 +50,7 @@ query what you've built, launch it, and honestly record what's missing.
   or Codex in the folder to build the rest. Your agent builds; Shelf already knows how to run it.
 - **One click, no ritual.** Point Shelf at a project folder. It scans for scripts, ports, package
   manager, and `DESIGN.md`, and suggests a launch config. Accept it and the tool lives in your library.
-- **Status that doesn't lie.** Port-backed tools never report Running until TCP readiness actually
+- **Port readiness.** Port-backed tools never report Running until TCP readiness actually
   succeeds. Live logs, Stop, Restart.
 - **Agents can see your shelf.** A local stdio MCP server exposes your library — list tools, check
   readiness, launch, stop, read logs.
@@ -132,7 +154,7 @@ Example prompts:
 > "If nothing can fill PDF forms, record that capability gap and explain why."
 
 <details>
-<summary><strong>All MCP tools</strong></summary>
+<summary><strong>Selected MCP tools</strong></summary>
 
 `shelf_list_tools`, `shelf_get_tool`, `shelf_find_capability`, `shelf_check_tool_readiness`,
 `shelf_record_capability_gap`, `shelf_list_capability_gaps`, `shelf_get_gap_brief`,
