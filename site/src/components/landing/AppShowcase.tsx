@@ -1,5 +1,6 @@
 'use client'
 
+import { track } from '@/lib/analytics'
 import { useState } from 'react'
 import Image from 'next/image'
 import { ShelfMark } from '@/components/ShelfMark'
@@ -36,6 +37,10 @@ const MCP_LINE_END = [44, 48, 52, 56] as const
 export function AppShowcase() {
   const [tab, setTab] = useState<AppTabId>('library')
   const sideActive = SIDE_ACTIVE[tab]
+  function selectTab(id: AppTabId) {
+    if (id === 'mcp' && tab !== id) track('integration_interest', { source: 'app_tour' })
+    setTab(id)
+  }
   const mcpActive = tab === 'mcp'
 
   return (
@@ -69,12 +74,12 @@ export function AppShowcase() {
                 }
                 event.preventDefault()
                 const id = APP_TABS[next].id
-                setTab(id)
+                selectTab(id)
                 document.getElementById(`view-${id}`)?.focus()
               }}
               aria-selected={tab === t.id}
               className="showcase-tab"
-              onClick={() => setTab(t.id)}
+              onClick={() => selectTab(t.id)}
             >
               <ShelfArt name={t.id} />
               {t.label}

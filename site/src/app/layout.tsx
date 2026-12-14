@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/site'
 import type { Metadata, Viewport } from 'next'
 import { Archivo, Inter, JetBrains_Mono } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
@@ -18,27 +19,15 @@ const inter = Inter({
 })
 
 const jetbrainsMono = JetBrains_Mono({
+  preload: false,
   subsets: ['latin'],
   display: 'swap',
   variable: '--font-jetbrains-mono',
 })
 
 export const metadata: Metadata = {
-  title: 'Shelf · A local tool library for macOS, ready for your agents over MCP',
-  description:
-    'Launch local projects on your Mac in one click or ask Claude, Cursor, or Codex. Shelf remembers the commands and ports. Free and open source for Apple Silicon.',
-  metadataBase: new URL('https://shelfmcp.com'),
-  openGraph: {
-    title: 'Shelf · Launch the tools you build with AI',
-    description:
-      'Launch local projects on your Mac in one click or ask Claude, Cursor, or Codex. Shelf remembers the commands and ports. Free and open source for Apple Silicon.',
-    url: 'https://shelfmcp.com',
-    siteName: 'Shelf',
-    type: 'website',
-  },
-  twitter: {
-    card: 'summary_large_image',
-  },
+  metadataBase: new URL(SITE_URL),
+  verification: { other: { 'msvalidate.01': '2CB56E1BBFAF9E05438F7952B2AB7F15' } },
   icons: {
     icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
   },

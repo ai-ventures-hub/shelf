@@ -1,5 +1,6 @@
 'use client'
 
+import { track } from '@/lib/analytics'
 import Image from 'next/image'
 import { AudioLines, Play, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -29,7 +30,10 @@ function CompactDemo() {
         </span>
       </div>
       <p>{running ? 'Demo running on port 4101' : 'Transcribe audio locally on your Mac.'}</p>
-      <button type="button" className="btn-ghost" onClick={() => setRunning(!running)}>
+      <button type="button" className="btn-ghost" onClick={() => {
+        if (!running) track('demo_launch', { demo_mode: 'compact' })
+        setRunning(!running)
+      }}>
         <Action size={15} aria-hidden />
         {running ? 'Stop tool' : 'Launch tool'}
       </button>
@@ -90,6 +94,7 @@ export function PlayableDemo() {
       if (event.source !== frameRef.current?.contentWindow) return
       const data = event.data as { source?: string; event?: string } | null
       if (data?.source !== 'shelf-demo' || !data.event) return
+      if (data.event === 'launched') track('demo_launch', { demo_mode: 'desktop' })
       if (data.event === 'ready') setReady(true)
       if (Object.hasOwn(HINTS, data.event)) setHint(data.event)
     }

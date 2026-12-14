@@ -1,5 +1,6 @@
 'use client'
 
+import { track } from '@/lib/analytics'
 import Link from 'next/link'
 import { Check, Copy, Download } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -17,6 +18,7 @@ export function MacDownload() {
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(MAC_LINK)
+      track('mac_link_copied')
       setStatus('copied')
     } catch {
       setStatus('manual')

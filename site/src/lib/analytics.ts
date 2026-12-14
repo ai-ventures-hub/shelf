@@ -1,0 +1,74 @@
+import { SITE_URL } from './site'
+
+// Public measurement ID for the Shelf website web stream.
+export const MEASUREMENT_ID = 'G-8M9848RFFZ'
+const disableKey = `ga-disable-${MEASUREMENT_ID}`
+
+type Action =
+  | 'mac_download_click' | 'manual_download' | 'mac_link_copied'
+  | 'demo_open' | 'demo_launch' | 'github_click' | 'integration_interest'
+  | 'video_start' | 'video_complete'
+
+declare global {
+  interface Window {
+    dataLayer?: unknown[]
+    [disableKey]?: boolean
+  }
+}
+
+let enabled = false
+let configured = false
+
+// gtag consumes the arguments object for each command, even before its script loads.
+const gtag: (...args: unknown[]) => void = function () {
+  window.dataLayer ??= []
+  // eslint-disable-next-line prefer-rest-params -- gtag expects an Arguments object.
+  window.dataLayer.push(arguments)
+}
+
+export function allowAnalytics(allow: boolean) {
+  if (window.location.origin !== SITE_URL) return
+  if (enabled === allow) return
+  enabled = allow
+  window[disableKey] = !allow
+  if (!allow) {
+    if (configured) gtag('consent', 'update', { analytics_storage: 'denied' })
+    for (const name of ['_ga', '_ga_' + MEASUREMENT_ID.slice(2)]) {
+      document.cookie = `${name}=; Max-Age=0; Path=/; Secure; SameSite=Lax`
+    }
+    return
+  }
+  if (configured) {
+    gtag('consent', 'update', { analytics_storage: 'granted' })
+    return
+  }
+  configured = true
+  gtag('consent', 'default', {
+    ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
+    analytics_storage: 'granted',
+  })
+  gtag('js', new Date())
+  gtag('config', MEASUREMENT_ID, {
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+    cookie_domain: 'none',
+    send_page_view: false,
+  })
+}
+
+export function trackPage(path: string) {
+  if (!enabled) return
+  // Only campaign fields are relevant to attribution. Drop other query strings and hashes.
+  const url = new URL(path, SITE_URL)
+  const query = new URLSearchParams(window.location.search)
+  for (const key of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term']) {
+    const value = query.get(key)
+    if (value) url.searchParams.set(key, value)
+  }
+  gtag('set', { page_location: url.href, page_title: document.title })
+  gtag('event', 'page_view')
+}
+
+export function track(action: Action, params?: Record<string, string>) {
+  if (enabled) gtag('event', action, params ?? {})
+}

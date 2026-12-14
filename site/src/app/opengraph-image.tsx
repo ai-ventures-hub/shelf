@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 export const alt =
-  'Shelf. You build the tools. Shelf keeps them. Your tools and your brand, served locally to your agents.'
+  'Shelf for Mac. Launch the tools you build with AI.'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
@@ -73,8 +73,8 @@ export default async function Image() {
               color: '#f7f8fc',
             }}
           >
-            <div style={{ display: 'flex' }}>You build the tools.</div>
-            <div style={{ display: 'flex' }}>Shelf keeps them.</div>
+            <div style={{ display: 'flex' }}>Launch the tools</div>
+            <div style={{ display: 'flex', color: '#9badff' }}>you build with AI.</div>
           </div>
           <div
             style={{
@@ -86,8 +86,7 @@ export default async function Image() {
               color: '#99a3b8',
             }}
           >
-            One local library for your tools, and one source of truth for
-            your brand, served honestly to your agents.
+            Run local projects on your Mac in one click or ask Claude, Cursor, or Codex.
           </div>
         </div>
 
@@ -99,7 +98,7 @@ export default async function Image() {
           }}
         >
           <div style={{ display: 'flex', gap: 14 }}>
-            {['Local-first', 'MIT-licensed', 'No account'].map((label) => (
+            {['Apple Silicon', 'Free & open source', 'No account'].map((label) => (
               <div
                 key={label}
                 style={{

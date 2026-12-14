@@ -1,5 +1,6 @@
 'use client'
 
+import { track } from '@/lib/analytics'
 import { Play, RotateCcw } from 'lucide-react'
 import {
   useCallback,
@@ -148,6 +149,7 @@ export function LandingVideo({
     setPlayRequest((request) => request + 1)
   }
 
+  const videoParams = { video_title: variant, playback: userInitiated ? 'manual' : 'auto' }
   const showControl =
     (requiresInteraction && state === 'poster') ||
     state === 'blocked' ||
@@ -165,9 +167,17 @@ export function LandingVideo({
           aria-label={label}
           controls={userInitiated && state === 'playing'}
           muted
-          onEnded={() => setState('ended')}
+          onEnded={() => {
+            track('video_complete', videoParams)
+            setState('ended')
+          }}
           onError={() => setState('error')}
-          onPlaying={() => setState('playing')}
+          onPlaying={() => {
+            if (state === 'loading') {
+              track('video_start', videoParams)
+            }
+            setState('playing')
+          }}
           playsInline
           poster={poster}
           preload="none"

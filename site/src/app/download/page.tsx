@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import { pageMetadata } from '@/lib/site'
 import { ArrowRight, FolderOpen, Rocket } from 'lucide-react'
 import { AutoDownload } from '@/components/download/AutoDownload'
 import { SiteFooter } from '@/components/landing/SiteFooter'
@@ -6,11 +6,11 @@ import { SiteHeader } from '@/components/landing/SiteHeader'
 import { ShelfMark } from '@/components/ShelfMark'
 import { DOWNLOAD_DMG_URL, DOWNLOAD_ZIP_URL, RELEASES_URL } from '@/lib/download'
 
-export const metadata: Metadata = {
-  title: 'Download Shelf for macOS',
-  description:
-    'Shelf is downloading. Open the DMG, drag Shelf into Applications, and launch. Free, signed and notarized, Apple Silicon.',
-}
+export const metadata = pageMetadata(
+  '/download',
+  'Download Shelf for Mac | Free Apple Silicon App',
+  'Download the signed, notarized Shelf app for Apple Silicon Macs. Install the DMG, add a project folder and launch your first local tool.',
+)
 
 const STEPS = [
   {
