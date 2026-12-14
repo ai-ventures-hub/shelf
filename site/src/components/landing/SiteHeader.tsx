@@ -16,6 +16,7 @@ function PageLinks() {
   return (
     <>
       {SECTIONS.map(([id, label]) => <Link key={id} href={`/#${id}`}>{label}</Link>)}
+      <Link href="/docs">Guides</Link>
       <a href="https://github.com/ai-ventures-hub/shelf">GitHub</a>
     </>
   )

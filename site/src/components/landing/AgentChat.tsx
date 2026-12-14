@@ -1,4 +1,6 @@
 import Image from 'next/image'
+import Link from 'next/link'
+import { guidePath } from '@/lib/guides'
 import { ShelfMark } from '@/components/ShelfMark'
 import { MCP_CLIENTS } from '@/lib/landing-demos'
 import { LandingVideo } from './LandingVideo'
@@ -25,10 +27,12 @@ function AgentConnections() {
       <ul className="agent-clients" aria-label="Compatible AI apps">
         {MCP_CLIENTS.map((client) => (
           <li key={client.id}>
-            <span className="logo-tile">
-              <Image src={client.logo} alt="" width={30} height={30} />
-            </span>
-            {client.chip}
+            <Link prefetch={false} href={guidePath(client.id)} aria-label={`${client.name} setup guide`}>
+              <span className="logo-tile">
+                <Image src={client.logo} alt="" width={30} height={30} />
+              </span>
+              {client.chip}
+            </Link>
           </li>
         ))}
       </ul>

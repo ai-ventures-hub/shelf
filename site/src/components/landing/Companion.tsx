@@ -1,3 +1,5 @@
+import Link from 'next/link'
+import { ArrowRight } from 'lucide-react'
 import { ShelfMark } from '@/components/ShelfMark'
 import { COMPANION_POINTS } from '@/lib/landing-content'
 import { PhoneMock } from './PhoneMock'
@@ -40,6 +42,9 @@ export function Companion() {
               </li>
             ))}
           </ol>
+          <Link className="setup-link" href="/docs/phone-companion">
+            Phone setup guide <ArrowRight size={15} aria-hidden />
+          </Link>
         </div>
 
         <div className="companion-stage" data-reveal>

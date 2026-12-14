@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { allowAnalytics, MEASUREMENT_ID, track, trackPage } from '@/lib/analytics'
 import { DOWNLOAD_DMG_URL, DOWNLOAD_ZIP_URL } from '@/lib/download'
+import { MCP_CLIENTS } from '@/lib/landing-demos'
 import { REPOSITORY, SITE_URL } from '@/lib/site'
 
 const preference = 'shelf-website-analytics'
@@ -19,6 +20,8 @@ function onLinkClick(event: MouseEvent) {
   } else if (link.origin === SITE_URL) {
     if (link.pathname === '/download' && location.pathname !== '/download') track('mac_download_click')
     if (link.hash === '#demo') track('demo_open')
+    const client = MCP_CLIENTS.find(item => link.pathname === '/docs/' + item.id)
+    if (client) track('integration_interest', { source: 'guide', client_name: client.name })
     if (link.hash === '#agents') track('integration_interest', { source: 'navigation' })
   }
 }

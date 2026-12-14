@@ -1,3 +1,5 @@
+import Link from 'next/link'
+import { ArrowRight } from 'lucide-react'
 import { LandingVideo } from './LandingVideo'
 import { ShelfArt } from './ShelfArt'
 
@@ -37,6 +39,9 @@ export function HowItWorks() {
               </li>
             ))}
           </ol>
+          <Link className="setup-link" href="/docs/getting-started">
+            Read the getting started guide <ArrowRight size={15} aria-hidden />
+          </Link>
         </div>
         <LandingVideo
           behavior="auto-once"

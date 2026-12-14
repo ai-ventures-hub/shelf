@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next'
 import { SITE_URL } from '@/lib/site'
+import { guidePath, slugs } from '@/lib/guides'
 import { MAC_LINK } from '@/lib/download'
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -14,5 +15,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'monthly',
       priority: 0.9,
     },
+    { url: SITE_URL + '/docs' },
+    ...slugs.map(slug => ({ url: SITE_URL + guidePath(slug) })),
   ]
 }
