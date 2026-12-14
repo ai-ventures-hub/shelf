@@ -29,14 +29,17 @@ const gtag: (...args: unknown[]) => void = function () {
 
 export function allowAnalytics(allow: boolean) {
   if (window.location.origin !== SITE_URL) return
-  if (enabled === allow) return
+  if (enabled && allow) return
   enabled = allow
   window[disableKey] = !allow
   if (!allow) {
     lastPage = undefined
     if (configured) gtag('consent', 'update', { analytics_storage: 'denied' })
     for (const name of ['_ga', '_ga_' + MEASUREMENT_ID.slice(2)]) {
-      document.cookie = `${name}=; Max-Age=0; Path=/; Secure; SameSite=Lax`
+      // Delete both host-only and domain-scoped variants, including older visits.
+      const expired = `${name}=; Max-Age=0; Path=/; Secure; SameSite=Lax`
+      document.cookie = expired
+      document.cookie = `${expired}; Domain=${location.hostname}`
     }
     return
   }
@@ -72,7 +75,7 @@ export function trackPage(path: string) {
   gtag('config', MEASUREMENT_ID, {
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
-    cookie_domain: 'none',
+    cookie_domain: location.hostname,
   })
 }
 
