@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 144" fill="none">
+  <defs>
+    <linearGradient id="window" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#403568"/><stop offset="1" stop-color="#181429"/>
+    </linearGradient>
+    <linearGradient id="switch" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#c8a4ff"/><stop offset=".6" stop-color="#9c6cf8"/><stop offset="1" stop-color="#7247d1"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(35 21) rotate(-6 75 48)">
+    <rect y="4" width="150" height="96" rx="12" fill="#100f24" stroke="#544084"/>
+    <rect width="150" height="96" rx="12" fill="url(#window)" stroke="#9276c2"/>
+    <path d="M1 23h148" stroke="#63538c"/>
+    <circle cx="14" cy="12" r="3" fill="#ff8885"/>
+    <circle cx="24" cy="12" r="3" fill="#f8c467"/>
+    <circle cx="34" cy="12" r="3" fill="#57d4a4"/>
+    <g stroke-linecap="round" stroke-width="5">
+      <path d="m16 39 8 7-8 7" stroke="#dccdff" stroke-linejoin="round"/>
+      <path d="M34 46h19" stroke="#b68aff"/>
+      <path d="M64 46h46" stroke="#8d86c4"/>
+      <path d="M34 62h35" stroke="#74dfc6"/>
+      <path d="M80 62h16M34 77h16" stroke="#8175aa"/>
+    </g>
+  </g>
+  <g transform="translate(126 79) rotate(7 45 22)">
+    <rect y="4" width="91" height="46" rx="23" fill="#4e3193"/>
+    <rect width="91" height="46" rx="23" fill="url(#switch)" stroke="#ddbcff"/>
+    <circle cx="67" cy="25" r="17" fill="#613bb1"/>
+    <circle cx="67" cy="23" r="17" fill="#f5f0ff"/>
+    <path d="m19 23 6 6 11-12" stroke="#f5f0ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

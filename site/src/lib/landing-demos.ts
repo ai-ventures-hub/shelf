@@ -1,3 +1,5 @@
+import type { ToolIconName } from '@/components/landing/ToolIcon'
+
 /**
  * Fixture data for the interactive landing mocks (hero shelf, app showcase,
  * mode toggle). Client-safe pure data — importable from both
@@ -34,34 +36,39 @@ export const HERO_FILENAMES = [
   'source .venv/bin/activate ???',
 ] as const
 
-/** #app — showcase tabs, in pill order. Default active tab is 'mcp'. */
-export type AppTabId = 'library' | 'gaps' | 'register' | 'share' | 'design' | 'mcp'
+/** #app — showcase tabs, in pill order. Default active tab is 'library'. */
+export type AppTabId = 'library' | 'needs' | 'memory' | 'mcp'
 export const APP_TABS = [
   { id: 'library', label: 'Library' },
-  { id: 'gaps', label: 'Capability gaps' },
-  { id: 'register', label: 'Register a tool' },
-  { id: 'share', label: 'Share a tool' },
-  { id: 'design', label: 'Design profiles' },
+  { id: 'needs', label: 'Needs you' },
+  { id: 'memory', label: 'Memory & handoff' },
   { id: 'mcp', label: 'MCP Connections' },
 ] as const satisfies readonly { id: AppTabId; label: string }[]
 
-/** #app — sidebar LIBRARY rows; active row follows the tab (library→All tools, gaps→Capability gaps). */
+/** #app — the line under the window, one per tab. */
+export const APP_TAB_NOTES: Record<AppTabId, string> = {
+  library: 'Every tool on one calm home screen. Status and launch at a glance.',
+  needs: 'Agents draft. You decide. One inbox for everything waiting on you.',
+  memory: 'What the project is for, proof that it still works, and a brief you review before an agent sees it.',
+  mcp: 'One library, every agent. One-click config, and your other servers stay untouched.',
+}
+
+/** #app — sidebar LIBRARY rows; the active row follows the tab. */
 export const SIDE_LIBRARY = [
-  { name: 'All tools', n: 5 },
-  { name: 'Favorites', n: 0 },
-  { name: 'Running', n: 1 },
-  { name: 'Recent', n: 5 },
-  { name: 'Capability gaps', n: 1 },
+  { name: 'All tools', n: '4' },
+  { name: 'Favorites', n: '2' },
+  { name: 'Running', n: '1' },
+  { name: 'Needs you', n: '3' },
 ] as const
 
 /** #app — Library tab cards. */
 export const LIB_CARDS = [
-  { letter: 'P', name: 'portfolio-site', cmd: 'npm run dev · :3001', pill: '● Running', tone: 'success', edge: 'success' },
-  { letter: 'I', name: 'Image Prepper', cmd: 'npm run dev · :4173', pill: 'Ready', tone: 'accent', edge: 'neutral' },
-  { letter: 'W', name: 'wp-manager', cmd: 'docker compose up · :8080', pill: 'Stopped', tone: 'muted', edge: 'neutral' },
-  { letter: 'D', name: 'doc-converter', cmd: 'python convert.py · one-shot', pill: 'Manual', tone: 'muted', edge: 'neutral' },
+  { icon: 'portfolio', name: 'portfolio-site', cmd: 'npm run dev · :3001', pill: '● Running', tone: 'success', edge: 'success' },
+  { icon: 'photos', name: 'Image Prepper', cmd: 'npm run dev · :4173', pill: 'Ready', tone: 'accent', edge: 'neutral' },
+  { icon: 'server', name: 'wp-manager', cmd: 'docker compose up · :8080', pill: 'Stopped', tone: 'muted', edge: 'neutral' },
+  { icon: 'docs', name: 'doc-converter', cmd: 'python convert.py · one-shot', pill: 'Manual', tone: 'muted', edge: 'neutral' },
 ] as const satisfies readonly {
-  letter: string
+  icon: ToolIconName
   name: string
   cmd: string
   pill: string
@@ -240,3 +247,60 @@ export const SHARE_MANIFEST_LINES = [
   { key: 'env', val: '{ "OPENAI_API_KEY": "your own key" }' },
   { text: '}' },
 ] as const satisfies readonly ({ text: string } | { key: string; val: string })[]
+
+/** #app — Needs you tab: the three groups the real inbox shows. */
+export const NEEDS_GROUPS = [
+  {
+    title: 'Tools needing attention',
+    name: 'wp-manager',
+    line: 'Stopped with an error · Port 8080 is in use by another process.',
+    tone: 'danger',
+    primary: 'Launch on a free port',
+    secondary: 'Edit env vars',
+  },
+  {
+    title: 'Waiting for your approval',
+    name: 'Invoice Builder',
+    line: 'From Claude Code · npm run dev · :4105 · env key names: STRIPE_KEY',
+    tone: 'accent',
+    primary: 'Accept',
+    secondary: 'Reject',
+  },
+  {
+    title: 'Open capability gaps',
+    name: 'Fill PDF forms',
+    line: 'No tool can do this yet · asked 3 times',
+    tone: 'warning',
+    primary: 'Start this tool',
+    secondary: '',
+  },
+] as const satisfies readonly {
+  title: string
+  name: string
+  line: string
+  tone: 'danger' | 'accent' | 'warning'
+  primary: string
+  secondary: string
+}[]
+
+/** #app — Memory & handoff tab. */
+export const MEMORY_FIELDS = [
+  { label: 'PURPOSE', value: 'Resize and compress client photos for the web.' },
+  { label: 'CONVENTIONS', value: 'Originals are never overwritten. Output goes to /export.' },
+  { label: 'KNOWN ISSUES', value: 'HEIC files over 40 MB time out.' },
+] as const
+
+export const VERIFY_CHECKS = ['typecheck', 'lint', 'test', 'build'] as const
+
+/** Phone Companion mock — what a paired phone shows. */
+export const PHONE_TOOLS = [
+  { icon: 'photos', name: 'Image Prepper', state: 'Running', tone: 'success', action: 'Open preview' },
+  { icon: 'docs', name: 'Doc Converter', state: 'Running', tone: 'success', action: 'Show log' },
+  { icon: 'render', name: 'Render Queue', state: 'Stopped', tone: 'muted', action: 'Start' },
+] as const satisfies readonly {
+  icon: ToolIconName
+  name: string
+  state: string
+  tone: DemoTone
+  action: string
+}[]

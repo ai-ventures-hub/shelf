@@ -33,6 +33,13 @@ const STEPS = [
   },
 ] as const
 
+/** What to do once Shelf is open, in the order the app's own checklist asks. */
+const FIRST_MINUTE = [
+  { title: 'Connect your AI tool', body: 'One click for Claude, Cursor or Codex.' },
+  { title: 'Add your first tool', body: 'Drop a project folder, or start one from an idea.' },
+  { title: 'Pair your phone', body: 'Optional. Scan the code in Settings.' },
+] as const
+
 function StepVisual({ kind }: { kind: string }) {
   if (kind === 'dmg') {
     return (
@@ -92,8 +99,24 @@ export default function DownloadPage() {
             </li>
           ))}
         </ol>
+        <section className="download-first" aria-labelledby="first-minute-heading">
+          <h2 id="first-minute-heading">Your first minute in Shelf</h2>
+          <ol>
+            {FIRST_MINUTE.map((item, i) => (
+              <li key={item.title}>
+                <span className="download-first-n" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <span>
+                  <strong>{item.title}</strong>
+                  <span>{item.body}</span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        </section>
         <p className="download-fine">
-          Signed and notarized, so no security warnings. Requires an Apple
+          Signed and notarized. Requires an Apple
           Silicon Mac (M1 or later). Free, MIT-licensed, no account.
         </p>
         <p className="download-alt">

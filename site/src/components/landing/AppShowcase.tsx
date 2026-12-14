@@ -3,62 +3,86 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { ShelfMark } from '@/components/ShelfMark'
+import { ShelfArt } from './ShelfArt'
+import { ToolIcon } from './ToolIcon'
 import {
   APP_TABS,
-  BRAND_PRESETS,
-  GAP_ROWS,
-  IMPORT_FIELDS,
+  APP_TAB_NOTES,
   LIB_CARDS,
   MCP_CLIENTS,
-  SHARE_MANIFEST_LINES,
+  MEMORY_FIELDS,
+  NEEDS_GROUPS,
   SIDE_LIBRARY,
+  VERIFY_CHECKS,
   type AppTabId,
 } from '@/lib/landing-demos'
 
-/** Sidebar LIBRARY row highlighted per tab; mcp/register light the SYSTEM row. */
+/** Sidebar LIBRARY row highlighted per tab; mcp lights the SYSTEM row. */
 const SIDE_ACTIVE: Partial<Record<AppTabId, string>> = {
   library: 'All tools',
-  gaps: 'Capability gaps',
-  // Share lives on a tool's own page, so the library row stays lit.
-  share: 'All tools',
+  needs: 'Needs you',
+  // Memory lives on a tool's own page, so the library row stays lit.
+  memory: 'All tools',
 }
 
 /**
- * #app — the six-tab window mock. Defaults to the MCP Connections tab
- * (the last pill, deliberately). Panels are keyed by tab so fadeUp replays.
+ * Connector geometry for the MCP diagram, in a 0–100 box stretched over the
+ * client column. Start points are the four client-card centers (60px cards,
+ * 14px gaps); every line lands on the shelf node, which sits mid-height.
  */
+const MCP_LINE_Y = [10.6, 36.9, 63.1, 89.4] as const
+const MCP_LINE_END = [44, 48, 52, 56] as const
+
 export function AppShowcase() {
-  const [tab, setTab] = useState<AppTabId>('mcp')
+  const [tab, setTab] = useState<AppTabId>('library')
   const sideActive = SIDE_ACTIVE[tab]
-  const mcpActive = tab === 'mcp' || tab === 'register'
+  const mcpActive = tab === 'mcp'
 
   return (
-    <section id="app" className="section" aria-labelledby="app-heading">
+    <section id="app" className="section" data-well aria-labelledby="app-heading">
       <div className="section-inner showcase-inner">
         <p className="eyebrow">The app</p>
         <h2 id="app-heading" className="sec-h2">
-          This is Shelf.
+          Explore your library.
         </h2>
         <p className="sec-lead">
-          The library, the checks, and a handoff you review before it reaches
-          an agent.
+          Check what’s running, review requests, and give an agent the context to pick up where you left off.
         </p>
         <div className="showcase-tabs" role="tablist" aria-label="App views">
-          {APP_TABS.map((t) => (
+          {APP_TABS.map((t, index) => (
             <button
               key={t.id}
               type="button"
               role="tab"
+              id={`view-${t.id}`}
+              aria-controls="app-view"
+              tabIndex={tab === t.id ? 0 : -1}
+              onKeyDown={(event) => {
+                const count = APP_TABS.length
+                let next: number
+                switch (event.key) {
+                  case 'ArrowLeft': next = (index + count - 1) % count; break
+                  case 'ArrowRight': next = (index + 1) % count; break
+                  case 'Home': next = 0; break
+                  case 'End': next = count - 1; break
+                  default: return
+                }
+                event.preventDefault()
+                const id = APP_TABS[next].id
+                setTab(id)
+                document.getElementById(`view-${id}`)?.focus()
+              }}
               aria-selected={tab === t.id}
               className="showcase-tab"
-              data-active={tab === t.id ? 'true' : 'false'}
               onClick={() => setTab(t.id)}
             >
+              <ShelfArt name={t.id} />
               {t.label}
             </button>
           ))}
         </div>
-        <div className="mock-window mock-window--app">
+        <div className="mock-window mock-window--app" id="app-view" role="tabpanel"
+          aria-labelledby={`view-${tab}`} tabIndex={0}>
           <div className="showcase-titlebar">
             <span className="traffic" aria-hidden>
               <span />
@@ -100,10 +124,7 @@ export function AppShowcase() {
                 <span>+ New collection</span>
               </div>
               <div className="showcase-side-label">DESIGN</div>
-              <div
-                className="showcase-side-row"
-                data-active={tab === 'design' ? 'true' : 'false'}
-              >
+              <div className="showcase-side-row">
                 <span>Profiles</span>
                 <span className="n">3</span>
               </div>
@@ -112,7 +133,7 @@ export function AppShowcase() {
                 className="showcase-side-row"
                 data-active={mcpActive ? 'true' : 'false'}
               >
-                <span>{tab === 'register' ? 'Add a tool' : 'MCP Connections'}</span>
+                <span>MCP Connections</span>
               </div>
               <div className="showcase-side-row">
                 <span>Settings</span>
@@ -141,21 +162,33 @@ export function AppShowcase() {
                         </div>
                       ))}
                     </div>
-                    <div className="mcp-lines" aria-hidden>
-                      {MCP_CLIENTS.map((client, i) => (
-                        <div className="mcp-line" key={client.id}>
-                          <span
-                            style={{ '--dot-delay': `${i * 0.7}s` } as React.CSSProperties}
-                          />
-                        </div>
-                      ))}
-                    </div>
+                    <svg
+                      className="mcp-wires"
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      aria-hidden
+                    >
+                      {MCP_LINE_Y.map((y, i) => {
+                        const d = `M0 ${y} C 55 ${y}, 45 ${MCP_LINE_END[i]}, 100 ${MCP_LINE_END[i]}`
+                        return (
+                          <g key={y}>
+                            <path className="mcp-wire" d={d} />
+                            <path
+                              className="mcp-wire-pulse"
+                              d={d}
+                              pathLength={100}
+                              style={{ '--dot-delay': `${i * 0.7}s` } as React.CSSProperties}
+                            />
+                          </g>
+                        )
+                      })}
+                    </svg>
                     <div className="mcp-node">
                       <div className="mcp-node-head">
                         <ShelfMark className="brand-mark" />
                         <span>
                           <span className="mcp-node-name">The shelf</span>
-                          <span className="mcp-node-sub">Local · 5 tools</span>
+                          <span className="mcp-node-sub">Local · {LIB_CARDS.length} tools</span>
                         </span>
                       </div>
                       <div className="mcp-node-path">
@@ -175,16 +208,14 @@ export function AppShowcase() {
                 <div className="showcase-panel" key="library">
                   <h3>Library</h3>
                   <p className="showcase-panel-sub">
-                    Five tools, one running. Launch, stop, or open any of
-                    them from here.
+                    Four of your tools, one running. Launch, stop, or open
+                    any of them from here.
                   </p>
                   <div className="lib-grid">
                     {LIB_CARDS.map((card) => (
                       <div className="lib-card" key={card.name} data-edge={card.edge}>
                         <div className="lib-card-row">
-                          <span className="lt" aria-hidden>
-                            {card.letter}
-                          </span>
+                          <ToolIcon name={card.icon} />
                           <span className="lib-card-id">
                             <span className="lib-card-name">{card.name}</span>
                             <span className="lib-card-cmd">{card.cmd}</span>
@@ -198,138 +229,82 @@ export function AppShowcase() {
                   </div>
                 </div>
               )}
-              {tab === 'gaps' && (
-                <div className="showcase-panel" key="gaps">
-                  <h3>Capability gaps</h3>
+              {tab === 'needs' && (
+                <div className="showcase-panel" key="needs">
+                  <h3>Needs you</h3>
                   <p className="showcase-panel-sub">
-                    When no tool can do a job, Shelf writes the unmet need
-                    down. You get a plan instead of a silent failure.
+                    Broken tools, tools an agent asked to add, and jobs no
+                    tool can do yet. Nothing joins your library until you
+                    accept it.
                   </p>
-                  <div className="gap-rows">
-                    {GAP_ROWS.map((row) => (
-                      <div className="gap-row" key={row.task}>
-                        <span>
-                          <span className="gap-task">{row.task}</span>
-                          <span className="gap-reason">{row.reason}</span>
-                        </span>
-                        <span className="pill" data-tone="warning" data-fill="">
-                          {row.count}
-                        </span>
+                  <div className="needs-groups">
+                    {NEEDS_GROUPS.map((group) => (
+                      <div className="needs-group" key={group.title}>
+                        <div className="needs-group-title">{group.title}</div>
+                        <div className="needs-row" data-tone={group.tone}>
+                          <span className="needs-row-id">
+                            <span className="needs-row-name">{group.name}</span>
+                            <span className="needs-row-line">{group.line}</span>
+                          </span>
+                          <span className="needs-row-actions">
+                            <span className="mock-btn mock-btn--primary">{group.primary}</span>
+                            {group.secondary && (
+                              <span className="mock-btn">{group.secondary}</span>
+                            )}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-              {tab === 'design' && (
-                <div className="showcase-panel" key="design">
-                  <h3>Design profiles</h3>
+              {tab === 'memory' && (
+                <div className="showcase-panel" key="memory">
+                  <h3>Image Prepper · Memory &amp; handoff</h3>
                   <p className="showcase-panel-sub">
-                    Your colors, type, and voice, served to every agent as
-                    tokens and a paste-ready brief.
+                    Save what the project is for. Run its checks. Hand an
+                    agent a brief you have read first.
                   </p>
-                  <div className="design-rows">
-                    {BRAND_PRESETS.map((preset) => (
-                      <div className="design-row" key={preset.id}>
-                        <span className="design-row-swatches" aria-hidden>
-                          {preset.swatches.slice(0, 4).map((hex) => (
-                            <span key={hex} style={{ background: hex }} />
+                  <div className="memory-grid">
+                    <dl className="reg-fields memory-fields">
+                      {MEMORY_FIELDS.map((field) => (
+                        <div className="reg-field" key={field.label}>
+                          <dt>{field.label}</dt>
+                          <dd>{field.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    <div className="memory-side">
+                      <div className="memory-box">
+                        <div className="memory-box-title">Verification</div>
+                        <div className="memory-checks">
+                          {VERIFY_CHECKS.map((check) => (
+                            <span className="pill" data-tone="success" data-fill="" key={check}>
+                              ✓ {check}
+                            </span>
                           ))}
-                        </span>
-                        <span className="design-row-id">
-                          <span className="design-row-name">{preset.name}</span>
-                          <span className="design-row-font">{preset.fontLabel}</span>
-                        </span>
-                        <span
-                          className="pill"
-                          data-tone={preset.id === 'shelf' ? 'accent' : 'muted'}
-                        >
-                          {preset.id === 'shelf'
-                            ? 'Default'
-                            : preset.id === 'verdant'
-                              ? 'From project'
-                              : 'From agent'}
-                        </span>
+                        </div>
                       </div>
-                    ))}
-                  </div>
-                  <p className="mcp-verbs">
-                    “build it with my branding” resolves from the default
-                    profile. You paste nothing.
-                  </p>
-                </div>
-              )}
-              {tab === 'register' && (
-                <div className="showcase-panel" key="register">
-                  <h3>Add a tool</h3>
-                  <p className="showcase-panel-sub">
-                    Shelf suggests the command. You accept it before it joins the library.
-                  </p>
-                  <dl className="reg-fields">
-                    {IMPORT_FIELDS.map((field) => (
-                      <div
-                        className="reg-field"
-                        key={field.label}
-                        data-tone={field.tone === 'default' ? undefined : field.tone}
-                      >
-                        <dt>{field.label}</dt>
-                        <dd data-mono={field.mono ? 'true' : undefined}>
-                          {field.value}
-                        </dd>
+                      <div className="memory-box">
+                        <div className="memory-box-title">Agent handoff</div>
+                        <div className="memory-ask">What should the agent work on?</div>
+                        <div className="memory-ask-value">
+                          Investigate the HEIC timeout and propose a fix.
+                        </div>
+                        <div className="reg-actions">
+                          <span className="mock-btn mock-btn--primary">Prepare handoff</span>
+                          <span className="memory-evidence">with run evidence</span>
+                        </div>
                       </div>
-                    ))}
-                  </dl>
-                  <div className="reg-actions">
-                    <span className="mock-btn mock-btn--primary mock-btn--tall">
-                      Add to library
-                    </span>
-                    <span className="mock-btn mock-btn--tall">Edit details</span>
+                    </div>
                   </div>
-                </div>
-              )}
-              {tab === 'share' && (
-                <div className="showcase-panel" key="share">
-                  <h3>Share a tool</h3>
-                  <p className="showcase-panel-sub">
-                    Share writes <code>shelf.json</code> beside your project and
-                    copies a link. Your coworker sees one consent sheet before
-                    anything runs.
-                  </p>
-                  <div className="appshare-status">
-                    <span className="pill" data-tone="success" data-fill="">
-                      Link copied
-                    </span>
-                    <code className="appshare-chip">
-                      shelf://add?repo=github.com/your-team/image-prepper
-                    </code>
-                  </div>
-                  <div className="appshare-json">
-                    {SHARE_MANIFEST_LINES.map((line, i) =>
-                      'text' in line ? (
-                        <span className="appshare-line" key={i}>
-                          {line.text}
-                        </span>
-                      ) : (
-                        <span className="appshare-line" key={i} data-indent="true">
-                          <span className="appshare-key">&quot;{line.key}&quot;</span>: {line.val}
-                        </span>
-                      ),
-                    )}
-                  </div>
-                  <div className="reg-actions">
-                    <span className="mock-btn mock-btn--primary mock-btn--tall">Share</span>
-                    <span className="mock-btn mock-btn--tall">Export bundle (.zip)</span>
-                  </div>
-                  <p className="mcp-verbs">
-                    env names only. There is no code path that puts one of your
-                    values in this file.
-                  </p>
                 </div>
               )}
             </div>
           </div>
         </div>
-        <p className="showcase-note">
-          Every tool on one calm home screen. Status and launch at a glance.
+        <p className="showcase-note" aria-live="polite">
+          {APP_TAB_NOTES[tab]}
         </p>
       </div>
     </section>

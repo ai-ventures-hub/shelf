@@ -1,3 +1,4 @@
+import { CRAFT_CARDS } from '@/lib/landing-content'
 import { ModeToggle } from './ModeToggle'
 
 /**
@@ -12,12 +13,30 @@ export function DevMode() {
         <ModeToggle>
           <p className="eyebrow">Two ways to look at it</p>
           <h2 id="dev-heading" className="sec-h2">
-            Simple by default. Developer when you want it.
+            Choose Simple or Developer.
           </h2>
           <p className="sec-lead">
-            Simple hides the wires. Developer shows them. Same files.
+            Keep the essentials in view, or see commands, ports, and logs alongside your tools.
           </p>
         </ModeToggle>
+      </div>
+      <div className="section-inner craft-inner">
+        <ul className="craft-grid" aria-label="Built like a real Mac app">
+          {CRAFT_CARDS.map((card, i) => (
+            <li
+              key={card.title}
+              className="craft-card"
+              data-reveal
+              style={{ '--reveal-order': i } as React.CSSProperties}
+            >
+              <span className="craft-kicker" aria-hidden="true">
+                {card.kicker}
+              </span>
+              <h3>{card.title}</h3>
+              <p>{card.body}</p>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   )

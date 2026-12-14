@@ -1,10 +1,14 @@
-import { SHARE_POINTS, SHARE_SHEET_ROWS, TEAM_ROWS } from '@/lib/landing-content'
+import {
+  COLLECTION_ROWS,
+  SHARE_POINTS,
+  SHARE_SHEET_ROWS,
+  TEAM_ROWS,
+} from '@/lib/landing-content'
 
 /**
- * #share — Tool Sharing (1.2) and Team Tools (1.4), one section because they
- * are one story: the same tool, sent to one coworker or standing in a list
- * the whole team reads. Copy left, a static consent-sheet mock right, four
- * safeguards below, then the team band. Fully server-rendered: both mocks are
+ * #share — sharing, team catalogs and stacks in one section (2.5 merged the
+ * old #collections band in here). Copy left, a static consent-sheet mock
+ * right, four safeguards below, then a two-up band: Team Tools and Stacks. Fully server-rendered: both mocks are
  * pictures, not live controls. The claim that must never soften — secrets
  * never travel, nothing runs before the sheet, a catalog entry is a pointer
  * and never a command — is the whole section.
@@ -82,50 +86,86 @@ export function ToolSharing() {
           ))}
         </ol>
 
-        <div className="team-band">
-          <div className="team-band-copy">
-            <p className="eyebrow" data-reveal>
-              Or the whole team
-            </p>
-            <h3 className="team-band-h" data-reveal>
-              One coworker, or the whole team.
-            </h3>
-            <p className="team-band-lead" data-reveal>
+        <div className="duo-band">
+          <article className="duo-card" data-reveal>
+            <p className="eyebrow">Or the whole team</p>
+            <h3 className="team-band-h">One list the team reads.</h3>
+            <p className="team-band-lead">
               Point Shelf at a <code>catalog.json</code> repo. Install uses the
               same sheet. Access is whoever can already clone it.
             </p>
-            <p className="mcp-verbs be-verb" data-reveal>
-              Share with team → your entry, committed and pushed
-            </p>
-          </div>
+            <div className="mock-window team-pane" aria-hidden>
+              <div className="team-pane-head">
+                <span className="traffic traffic--sm">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className="team-pane-title">Team Tools</span>
+                <span className="team-pane-meta">Studio Team · 6 tools</span>
+              </div>
+              <div className="team-pane-body">
+                {TEAM_ROWS.map((row) => (
+                  <div className="team-pane-row" key={row.name}>
+                    <span className="team-pane-id">
+                      <span className="team-pane-name">{row.name}</span>
+                      <span className="team-pane-detail">{row.detail}</span>
+                    </span>
+                    <span className="team-pane-state" data-tone={row.tone}>
+                      {row.state}
+                    </span>
+                  </div>
+                ))}
+                <p className="team-pane-foot">
+                  An entry carries a name and a repo. Never a command, never a key.
+                </p>
+              </div>
+            </div>
+          </article>
 
-          <div className="mock-window team-pane" data-reveal aria-hidden>
-            <div className="team-pane-head">
-              <span className="traffic traffic--sm">
-                <span />
-                <span />
-                <span />
-              </span>
-              <span className="team-pane-title">Team Tools</span>
-              <span className="team-pane-meta">Studio Team · 6 tools</span>
+          <article
+            id="collections"
+            className="duo-card"
+            data-reveal
+            style={{ '--reveal-order': 1 } as React.CSSProperties}
+          >
+            <p className="eyebrow">Stacks</p>
+            <h3 className="team-band-h">Tools that start together.</h3>
+            <p className="team-band-lead">
+              Group tools yourself, or ask an agent to. Its draft lands marked{' '}
+              <strong>From agent</strong>. Start them together, or in order so
+              each port is up first.
+            </p>
+            <div className="mock-window coll-page" aria-hidden>
+              <div className="coll-page-head">
+                <span className="traffic traffic--sm">
+                  <span />
+                  <span />
+                  <span />
+                </span>
+                <span className="coll-page-title">Movie Studio</span>
+                <span className="pill" data-tone="accent">
+                  From agent
+                </span>
+                <span className="mock-btn mock-btn--primary">Start in order</span>
+              </div>
+              <div className="coll-page-body">
+                <p className="coll-page-kicker">3 tools</p>
+                {COLLECTION_ROWS.map((row) => (
+                  <div className="coll-row" key={row.name}>
+                    <span className="lt">{row.letter}</span>
+                    <span className="coll-row-text">
+                      <span className="coll-row-name">{row.name}</span>
+                      <span className="coll-row-line">{row.line}</span>
+                    </span>
+                  </div>
+                ))}
+                <p className="coll-page-foot">
+                  Script Room answers, then Voice Bench starts.
+                </p>
+              </div>
             </div>
-            <div className="team-pane-body">
-              {TEAM_ROWS.map((row) => (
-                <div className="team-pane-row" key={row.name}>
-                  <span className="team-pane-id">
-                    <span className="team-pane-name">{row.name}</span>
-                    <span className="team-pane-detail">{row.detail}</span>
-                  </span>
-                  <span className="team-pane-state" data-tone={row.tone}>
-                    {row.state}
-                  </span>
-                </div>
-              ))}
-              <p className="team-pane-foot">
-                An entry carries a name and a repo. Never a command, never a key.
-              </p>
-            </div>
-          </div>
+          </article>
         </div>
       </div>
     </section>

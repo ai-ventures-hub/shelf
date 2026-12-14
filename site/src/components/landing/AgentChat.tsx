@@ -1,37 +1,57 @@
 import Image from 'next/image'
+import { ShelfMark } from '@/components/ShelfMark'
 import { MCP_CLIENTS } from '@/lib/landing-demos'
 import { LandingVideo } from './LandingVideo'
 
-/** Chip order differs from the MCP-tab card order: Claude Code leads here. */
-const CHIP_ORDER = ['claude-code', 'claude-desktop', 'cursor', 'codex'] as const
-
-/** #agents — copy + client chips beside a real agent-launch recording. */
-export function AgentChat() {
-  const chips = CHIP_ORDER.map(
-    (id) => MCP_CLIENTS.find((client) => client.id === id)!,
+/** Each client sits at the center of one equal-width column. */
+function AgentConnections() {
+  return (
+    <div className="agent-connections">
+      <div className="agent-hub" aria-hidden="true">
+        <ShelfMark className="agent-mark" />
+      </div>
+      <svg className="agent-paths" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
+        {MCP_CLIENTS.map((client, index) => {
+          const x = (index + 0.5) * 100 / MCP_CLIENTS.length
+          return (
+            <path
+              key={client.id}
+              d={`M50 0 C50 30 ${x} 14 ${x} 50`}
+              vectorEffect="non-scaling-stroke"
+            />
+          )
+        })}
+      </svg>
+      <ul className="agent-clients" aria-label="Compatible AI apps">
+        {MCP_CLIENTS.map((client) => (
+          <li key={client.id}>
+            <span className="logo-tile">
+              <Image src={client.logo} alt="" width={30} height={30} />
+            </span>
+            {client.chip}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
+}
+
+export function AgentChat() {
   return (
     <section id="agents" className="section" aria-labelledby="agents-heading">
       <div className="section-inner chat-grid">
         <div className="chat-copy">
-          <p className="eyebrow">Connected, not configured</p>
+          <p className="eyebrow">AI integrations</p>
           <h2 id="agents-heading" className="sec-h2">
-            Your agent asks. Your shelf answers.
+            “Open Image Polisher.”
           </h2>
           <p className="sec-lead">
-            Claude, Cursor, and Codex see the same library. They can launch
-            what you already saved.
+            Connect your AI apps to the same Shelf library over MCP. Ask for a tool by name
+            and your agent can start it and give you the local URL.
           </p>
-          <div className="chat-chips">
-            {chips.map((client) => (
-              <span key={client.id} className="chat-chip">
-                <Image src={client.logo} alt="" width={16} height={16} />
-                {client.chip}
-              </span>
-            ))}
-          </div>
+          <AgentConnections />
         </div>
-        <div data-reveal>
+        <div className="agent-demo" data-reveal>
           <LandingVideo
             behavior="click"
             caption="Cursor asks Shelf to launch Image Polisher. Shelf starts it and returns the live URL."

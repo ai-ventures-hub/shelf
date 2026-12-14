@@ -1,81 +1,11 @@
+import type { Illustration } from '@/components/landing/ShelfArt'
+
 /**
  * Static narrative-section data for the landing beats.
  * Server-only: imported by server components exclusively, so none of this
  * rides into the client bundle (interactive mocks have their own module,
  * landing-demos.ts).
  */
-
-export type PillTone = 'accent' | 'success' | 'warning' | 'neutral' | 'danger'
-
-/** #how — the three numbered cards under the real product recording. */
-export const HOW_CARDS = [
-  {
-    n: '01',
-    title: 'Drop a folder',
-    body: 'A site, a script, or a Docker stack.',
-  },
-  {
-    n: '02',
-    title: 'You approve the command',
-    body: 'Shelf suggests how it runs. Nothing installs until you accept.',
-  },
-  {
-    n: '03',
-    title: 'It stays found',
-    body: 'Launch it again next month. Your agents can find it too.',
-  },
-] as const
-
-/** Honest cards — process status and agent access, separately. */
-export const HONEST_CARDS = [
-  {
-    id: 'image-prepper',
-    letter: 'I',
-    name: 'Image Prepper',
-    status: 'Running',
-    statusTone: 'success',
-    edge: 'success',
-    line: ':4173 · Ready on http://127.0.0.1:4173',
-    readiness: 'Agent-ready',
-    readinessTone: 'success',
-    action: 'Open · Logs · Stop',
-  },
-  {
-    id: 'wp-manager',
-    letter: 'L',
-    name: 'Local WordPress Manager',
-    status: 'Ready',
-    statusTone: 'neutral',
-    edge: 'neutral',
-    line: ':8080 · docker compose up',
-    readiness: 'Needs setup',
-    readinessTone: 'warning',
-    action: 'Start · Configure',
-  },
-  {
-    id: 'doc-converter',
-    letter: 'D',
-    name: 'Document Converter',
-    status: 'Stopped',
-    statusTone: 'neutral',
-    edge: 'neutral',
-    line: 'one-shot · .venv/bin/python convert.py',
-    readiness: 'Manual only',
-    readinessTone: 'neutral',
-    action: 'Run once',
-  },
-] as const satisfies readonly {
-  id: string
-  letter: string
-  name: string
-  status: string
-  statusTone: PillTone
-  edge: 'success' | 'neutral'
-  line: string
-  readiness: string
-  readinessTone: PillTone
-  action: string
-}[]
 
 /** #share — the Tool Sharing proof points (1.2). */
 export const SHARE_POINTS = [
@@ -109,26 +39,6 @@ export const SHARE_SHEET_ROWS = [
   value: string
   kind: 'path' | 'cmd' | 'env'
 }[]
-
-/** #collections — the agent-built collections proof points (1.3). */
-export const COLLECTION_POINTS = [
-  {
-    title: 'Agents draft. You decide.',
-    body: 'It arrives marked From agent. One edit makes it yours.',
-  },
-  {
-    title: 'Start in order',
-    body: 'Each port answers before the next command. A missing key stops the rest.',
-  },
-  {
-    title: 'Or start together',
-    body: 'Launch every member at once. Tools already running stay up.',
-  },
-  {
-    title: 'Delete the list, keep the tools',
-    body: 'The collection is a name. The tools stay in the library.',
-  },
-] as const satisfies readonly { title: string; body: string }[]
 
 /** #collections — member rows of the static collection-page mock. */
 export const COLLECTION_ROWS = [
@@ -168,3 +78,46 @@ export const TEAM_ROWS = [
   state: string
   tone: 'action' | 'quiet'
 }[]
+
+/** #companion — what a paired phone can do. */
+export const COMPANION_POINTS = [
+  {
+    art: 'pair',
+    title: 'Pair your phone',
+    body: 'Scan the code in Settings over Wi-Fi or Tailscale.',
+  },
+  {
+    art: 'monitor',
+    title: 'Watch live logs',
+    body: 'Start or stop a stack and filter its logs for errors.',
+  },
+  {
+    art: 'approve',
+    title: 'Review requests',
+    body: 'Accept or reject a tool an agent wants to add.',
+  },
+  {
+    art: 'preview',
+    title: 'Preview changes',
+    body: 'Open a running tool and see updates as you edit.',
+  },
+] as const satisfies readonly { art: Illustration; title: string; body: string }[]
+
+/** #dev — the native-craft cards under the mode toggle. */
+export const CRAFT_CARDS = [
+  {
+    kicker: '⌘K',
+    title: 'Quick Open and the menu bar',
+    body: 'Jump to any tool, launch it, or stop everything. ⌘⇧Space brings Shelf up from anywhere.',
+  },
+  {
+    kicker: 'JSON',
+    title: 'Plain files on your disk',
+    body: 'Your library lives in ~/Library/Application Support/Shelf. Readable, versionable, yours.',
+  },
+  {
+    kicker: 'Signed',
+    title: 'A real Mac app',
+    body: 'Signed and notarized. Updates itself from GitHub Releases. The source is MIT.',
+  },
+] as const satisfies readonly { kicker: string; title: string; body: string }[]

@@ -22,6 +22,10 @@ export function DesignEngine() {
             One local file holds the colors, type, and voice. An agent can
             read it. You keep the default.
           </p>
+          <p className="be-loop" data-reveal>
+            Read from the CSS your project already has, or drafted from a
+            screenshot. Then applied to every new tool you start.
+          </p>
         </BrandSwitcher>
       </div>
     </section>

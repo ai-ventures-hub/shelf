@@ -24,14 +24,14 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'Shelf · You build the tools. Shelf keeps them.',
+  title: 'Shelf · A local tool library for macOS, ready for your agents over MCP',
   description:
-    'One local library for every tool you ship. Launch them in a click, share them with a coworker in two, and serve them to your agents with your brand. No cloud. No account.',
+    'Launch local projects on your Mac in one click or ask Claude, Cursor, or Codex. Shelf remembers the commands and ports. Free and open source for Apple Silicon.',
   metadataBase: new URL('https://shelfmcp.com'),
   openGraph: {
-    title: 'Shelf · You build the tools. Shelf keeps them.',
+    title: 'Shelf · Launch the tools you build with AI',
     description:
-      'One local library for every tool you ship. Launch them in a click, share them with a coworker in two, and serve them to your agents with your brand. No cloud. No account.',
+      'Launch local projects on your Mac in one click or ask Claude, Cursor, or Codex. Shelf remembers the commands and ports. Free and open source for Apple Silicon.',
     url: 'https://shelfmcp.com',
     siteName: 'Shelf',
     type: 'website',

@@ -163,7 +163,7 @@ export function LandingVideo({
           ref={videoRef}
           aria-describedby={captionId}
           aria-label={label}
-          controls={userInitiated}
+          controls={userInitiated && state === 'playing'}
           muted
           onEnded={() => setState('ended')}
           onError={() => setState('error')}

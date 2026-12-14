@@ -20,6 +20,7 @@ export function ModeToggle({ children }: { children: React.ReactNode }) {
         <div className="mode-switch" role="group" aria-label="Experience mode">
           <button
             type="button"
+            aria-pressed={mode === 'simple'}
             data-active={mode === 'simple' ? 'true' : 'false'}
             onClick={() => setMode('simple')}
           >
@@ -27,6 +28,7 @@ export function ModeToggle({ children }: { children: React.ReactNode }) {
           </button>
           <button
             type="button"
+            aria-pressed={mode === 'developer'}
             data-active={mode === 'developer' ? 'true' : 'false'}
             onClick={() => setMode('developer')}
           >

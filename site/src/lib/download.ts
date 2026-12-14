@@ -8,3 +8,4 @@ export const DOWNLOAD_DMG_URL =
 export const DOWNLOAD_ZIP_URL =
   'https://github.com/ai-ventures-hub/shelf/releases/latest/download/Shelf-arm64.zip'
 export const RELEASES_URL = 'https://github.com/ai-ventures-hub/shelf/releases'
+export const MAC_LINK = 'https://shelfmcp.com/download'

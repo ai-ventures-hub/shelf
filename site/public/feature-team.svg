@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 144" fill="none" stroke-linejoin="round">
+  <defs>
+    <linearGradient id="face" x1="0" y1=".1" x2=".9" y2="1">
+      <stop stop-color="#99fbeb"/><stop offset=".57" stop-color="#40d7c6"/><stop offset="1" stop-color="#1a99ac"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#2b849a"/><stop offset=".5" stop-color="#73e2dc"/><stop offset=".51" stop-color="#238398"/><stop offset="1" stop-color="#236278"/>
+    </linearGradient>
+    <g id="layer">
+      <path d="M65 45v9q0 3 5 6l43 22q7 4 14 0l43-22q5-3 5-6v-9z" fill="url(#edge)" stroke="#5acdc8"/>
+      <path d="M70 39l43-22q7-4 14 0l43 22q10 6 0 12l-43 22q-7 4-14 0L70 51q-10-6 0-12Z" fill="url(#face)" stroke="#a3f4e8"/>
+    </g>
+  </defs>
+  <path d="M20 62v23l56 29h22m125-34V56l-54-28h-14" stroke="#63cac9" stroke-width="1.6" stroke-dasharray="4 4" opacity=".65"/>
+  <use href="#layer" y="42" opacity=".35"/>
+  <use href="#layer" y="21" opacity=".68"/>
+  <use href="#layer"/>
+  <path d="M108 34v22q0 2 3 2l27-10q6-3 0-6l-27-10q-3-1-3 2" fill="#0b4559"/>
+  <g stroke="#6de2d4">
+    <circle cx="20" cy="50" r="14" fill="#1b4859"/>
+    <circle cx="222" cy="92" r="14" fill="#1b4859"/>
+  </g>
+  <g fill="#9ef1de">
+    <circle cx="20" cy="46" r="4"/><path d="M12 57a8 6 0 0 1 16 0Z"/>
+    <circle cx="222" cy="88" r="4"/><path d="M214 99a8 6 0 0 1 16 0Z"/>
+  </g>
+</svg>
