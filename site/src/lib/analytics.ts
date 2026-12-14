@@ -18,6 +18,7 @@ declare global {
 
 let enabled = false
 let configured = false
+let lastPage: string | undefined
 
 // gtag consumes the arguments object for each command, even before its script loads.
 const gtag: (...args: unknown[]) => void = function () {
@@ -32,6 +33,7 @@ export function allowAnalytics(allow: boolean) {
   enabled = allow
   window[disableKey] = !allow
   if (!allow) {
+    lastPage = undefined
     if (configured) gtag('consent', 'update', { analytics_storage: 'denied' })
     for (const name of ['_ga', '_ga_' + MEASUREMENT_ID.slice(2)]) {
       document.cookie = `${name}=; Max-Age=0; Path=/; Secure; SameSite=Lax`
@@ -42,22 +44,16 @@ export function allowAnalytics(allow: boolean) {
     gtag('consent', 'update', { analytics_storage: 'granted' })
     return
   }
-  configured = true
   gtag('consent', 'default', {
     ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
     analytics_storage: 'granted',
   })
   gtag('js', new Date())
-  gtag('config', MEASUREMENT_ID, {
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false,
-    cookie_domain: 'none',
-    send_page_view: false,
-  })
 }
 
 export function trackPage(path: string) {
-  if (!enabled) return
+  if (!enabled || path === lastPage) return
+  lastPage = path
   // Only campaign fields are relevant to attribution. Drop other query strings and hashes.
   const url = new URL(path, SITE_URL)
   const query = new URLSearchParams(window.location.search)
@@ -66,7 +62,18 @@ export function trackPage(path: string) {
     if (value) url.searchParams.set(key, value)
   }
   gtag('set', { page_location: url.href, page_title: document.title })
-  gtag('event', 'page_view')
+  // The initial config sends the first view. Only client-side navigations
+  // need an explicit event (history-based enhanced measurement is off).
+  if (configured) {
+    gtag('event', 'page_view')
+    return
+  }
+  configured = true
+  gtag('config', MEASUREMENT_ID, {
+    allow_google_signals: false,
+    allow_ad_personalization_signals: false,
+    cookie_domain: 'none',
+  })
 }
 
 export function track(action: Action, params?: Record<string, string>) {
