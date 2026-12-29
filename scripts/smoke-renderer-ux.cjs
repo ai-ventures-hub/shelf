@@ -70,7 +70,13 @@ async function run(win) {
     fs.mkdirSync(process.env.SHELF_UI_CAPTURE_DIR, { recursive: true })
     fs.writeFileSync(path.join(process.env.SHELF_UI_CAPTURE_DIR, `${name}.png`), (await win.webContents.capturePage()).toPNG())
   }
-  const click = selector => js(`document.querySelector(${JSON.stringify(selector)}).click()`)
+  // Click a control once it is there and enabled; a slow CI runner gets to the
+  // next step before the page does.
+  const click = selector => until(`(() => { const el=document.querySelector(${JSON.stringify(selector)}); if (!el || el.disabled) return false; el.click(); return true })()`, `click ${selector}`)
+  async function called(...expected) {
+    for (let i = 0; i < 100 && calls.at(-1)?.[0] !== expected[0]; i++) await pause(50)
+    assert.deepEqual(calls.at(-1), expected)
+  }
   const active = () => js(`(() => { const a=document.activeElement; return a ? (a.getAttribute('aria-label') || a.id || a.textContent.trim()).slice(0,80) : '' })()`)
 
   // Library: title, sidebar names with counts.
@@ -158,14 +164,14 @@ async function run(win) {
   await until('innerWidth >= 1200')
   await click('.inbox-row .btn-primary')
   await until("!document.querySelector('#inbox-errors-title')")
-  assert.deepEqual(calls.at(-1), ['start', 'ux-1', { onPortConflict: 'reassign' }])
+  await called('start', 'ux-1', { onPortConflict: 'reassign' })
   win.webContents.send('process:update', { toolId: 'ux-1', status: 'stopped' })
   openGaps = []
   win.webContents.send('data:external-change', 'capability-gaps.json')
   drafts = [{ ...proposal, updatedAt: ago(1), launchCommand: 'npm run revised' }]
   await click('.draft-card .btn-primary')
   await until("document.querySelector('.draft-card')?.textContent.includes('npm run revised')")
-  assert.deepEqual(calls.at(-1), ['accept', proposal.id, proposal.updatedAt])
+  await called('accept', proposal.id, proposal.updatedAt)
   await click('.draft-card .btn-primary')
   await until("document.querySelector('.empty-state')?.textContent.includes('All clear')")
   assert.equal(calls.filter(c => c[0] === 'accept').length, 2)
@@ -308,7 +314,7 @@ async function run(win) {
   await until(`[...document.querySelectorAll('.quick-open-row')].some(r=>r.textContent.includes('Open Alpha Server in browser'))`, 'open-in-browser action')
   await js(`[...document.querySelectorAll('.quick-open-row')].find(r=>r.textContent.includes('Open Alpha Server in browser')).click()`)
   await until(`!document.querySelector('.quick-open-input')`)
-  assert.deepEqual(calls.at(-1), ['open', URL])
+  await called('open', URL)
   win.webContents.send('app:quick-open')
   await until(`!!document.querySelector('.quick-open-input')`)
   await js(`(() => { const el=document.querySelector('.quick-open-input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Gamma'); el.dispatchEvent(new Event('input',{bubbles:true})) })()`)

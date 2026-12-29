@@ -60,8 +60,10 @@ async function run(win) {
     Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ${JSON.stringify(value)})
     el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }))
   })()`)
-  const clickText = (text) => js(`(() => { const b = [...document.querySelectorAll('button, a')].find((el) => el.textContent.trim().startsWith(${JSON.stringify(text)})); if (!b) throw Error('No control: ' + ${JSON.stringify(text)}); b.click() })()`)
-  const click = selector => js(`document.querySelector(${JSON.stringify(selector)}).click()`)
+  const clickText = (text) => until(`(() => { const b = [...document.querySelectorAll('button, a')].find((el) => el.textContent.trim().startsWith(${JSON.stringify(text)})); if (!b || b.disabled) return false; b.click(); return true })()`, `click ${text}`)
+  // Click a control once it is there and enabled; a slow CI runner gets to the
+  // next step before the page does.
+  const click = selector => until(`(() => { const el=document.querySelector(${JSON.stringify(selector)}); if (!el || el.disabled) return false; el.click(); return true })()`, `click ${selector}`)
   const fits = async () => assert.equal(await js('document.documentElement.scrollWidth <= innerWidth'), true)
   await until("!!document.querySelector('.sidebar a[href=\"#/design\"]')")
   await click('.sidebar a[href="#/design"]')
