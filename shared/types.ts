@@ -283,15 +283,23 @@ export function isMaskableSecretValue(value: string, key?: string): boolean {
   return trimmed.length >= min
 }
 
-/** One output boundary for logs, commands, history, URLs, and diagnostics. */
-export function maskSecrets(text: string, knownValues: readonly string[] = []): string {
-  let safe = text
+function maskKnownValues(text: string, knownValues: readonly string[]): string {
   // Callers pass toolSecretValues(), already filtered per key; this floor
-  // only guards explicit lists.
-  for (const value of [...new Set(knownValues)].filter((value) => isMaskableSecretValue(value)).sort((a, b) => b.length - a.length)) {
-    safe = safe.split(value).join('***')
+  // only guards explicit lists. A value holding a quote, backslash or line
+  // break looks different inside JSON, so its escaped form is matched too.
+  const forms = knownValues
+    .filter((value) => isMaskableSecretValue(value))
+    .flatMap((value) => [value, JSON.stringify(value).slice(1, -1)])
+  let safe = text
+  for (const form of [...new Set(forms)].sort((a, b) => b.length - a.length)) {
+    safe = safe.split(form).join('***')
   }
   return safe
+}
+
+/** One output boundary for logs, commands, history, URLs, and diagnostics. */
+export function maskSecrets(text: string, knownValues: readonly string[] = []): string {
+  return maskKnownValues(text, knownValues)
     .replace(UPPER_ENV_ASSIGNMENT_RE,
       (whole, key: string) => SAFE_ENV_KEYS.test(key) ? whole : `${key}=***`)
     .replace(SECRET_ENV_ASSIGNMENT_RE, '$1=***')
@@ -299,6 +307,21 @@ export function maskSecrets(text: string, knownValues: readonly string[] = []): 
     .replace(QUERY_SECRET_RE, '$1***')
     .replace(BEARER_TOKEN_RE, '$1 ***')
     .replace(BARE_SECRET_RE, '***')
+}
+
+/**
+ * maskSecrets for text that may be JSON. Patterns run inside each string: over
+ * the whole document, `KEY=value` reads to the next space and swallows the
+ * quotes, braces and fields that follow it. Numbers and spacing are untouched.
+ */
+export function maskJsonText(text: string, knownValues: readonly string[] = []): string {
+  try { JSON.parse(text) } catch { return maskSecrets(text, knownValues) }
+  const masked = text.replace(/"(?:[^"\\]|\\.)*"/g, (literal) => {
+    const value = JSON.parse(literal) as string
+    const safe = maskSecrets(value, knownValues)
+    return safe === value ? literal : JSON.stringify(safe)
+  })
+  return maskKnownValues(masked, knownValues)
 }
 
 /** Includes unknown env names and quoted values in the command prefix. */

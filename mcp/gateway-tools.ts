@@ -28,7 +28,7 @@ import {
 } from '../shared/tool-connect'
 import type { ToolUseStore } from '../shared/tool-use-store'
 import type { AgentAccess, Tool, ToolRuntimeState, UiPrefs } from '../shared/types'
-import { maskSecrets, sanitizeOutput, toolSecretValues } from '../shared/types'
+import { maskJsonText, maskSecrets, sanitizeOutput, toolSecretValues } from '../shared/types'
 import { raceLaunchWait, waitSeconds } from './launch-tools'
 import { stateWithHelp } from './output'
 import { RUNS_COMMANDS, errorResult, textResult, toolNotFound } from './result'
@@ -222,7 +222,7 @@ export function registerGatewayTools(host: GatewayHost): Gateway {
       content: [
         {
           type: 'text' as const,
-          text: maskSecrets(
+          text: maskJsonText(
             JSON.stringify(sanitizeOutput({ error: `Shelf could not start “${tool.name}” to serve this call.`, ...help })),
             toolSecretValues(tool),
           ),
@@ -326,7 +326,7 @@ export function registerGatewayTools(host: GatewayHost): Gateway {
         content: [
           {
             type: 'text' as const,
-            text: maskSecrets(
+            text: maskJsonText(
               JSON.stringify(
                 sanitizeOutput(
                   {
@@ -382,7 +382,7 @@ export function registerGatewayTools(host: GatewayHost): Gateway {
             // Text anywhere in an item (a text block, an embedded resource) is masked.
             ...(sanitizeOutput(content, secrets) as { type: 'text'; text: string }[]),
             ...(result.structuredContent
-              ? [{ type: 'text' as const, text: maskSecrets(JSON.stringify(sanitizeOutput(result.structuredContent, secrets)), secrets) }]
+              ? [{ type: 'text' as const, text: maskJsonText(JSON.stringify(sanitizeOutput(result.structuredContent, secrets)), secrets) }]
               : []),
           ],
           ...(result.isError ? { isError: true } : {}),
@@ -426,15 +426,13 @@ export function registerGatewayTools(host: GatewayHost): Gateway {
             { type: 'text' as const, text: `${UNTRUSTED} (${tool.name} · ${method || 'GET'} ${new URL(response.url).pathname})` },
             {
               type: 'text' as const,
-              text: maskSecrets(
-                JSON.stringify({
-                  status: response.status,
-                  ...(response.contentType ? { contentType: response.contentType } : {}),
-                  ...(response.truncated ? { truncated: true } : {}),
-                  body: response.body,
-                }),
-                secrets,
-              ),
+              // Masked before it is wrapped: the body is text inside JSON, often JSON itself.
+              text: JSON.stringify({
+                status: response.status,
+                ...(response.contentType ? { contentType: maskSecrets(response.contentType, secrets) } : {}),
+                ...(response.truncated ? { truncated: true } : {}),
+                body: maskJsonText(response.body, secrets),
+              }),
             },
           ],
           ...(response.status >= 400 ? { isError: true } : {}),

@@ -336,10 +336,14 @@ async function run(win) {
   assert.equal(await js(`document.querySelector('.status-pill').dataset.status`), 'stopped')
   assert.equal(await js(`!!document.querySelector('.recent-runs')`), false)
   await capture('tool-stopped')
-  win.webContents.send('process:update', {
+  // The snapshot has to agree with the push: a library refresh that finishes
+  // later reads it, and on a slow CI runner that put the tool back to stopped.
+  const failedState = {
     toolId: 'ux-2', status: 'error', code: 'port_in_use', message: 'Port 4412 is busy.',
     detail: 'Port 4412 is busy.', exitCode: 1, port: 4412,
-  })
+  }
+  states = [...states.filter(state => state.toolId !== 'ux-2'), failedState]
+  win.webContents.send('process:update', failedState)
   await until(`!!document.querySelector('.warning-card .btn-primary') && !!document.querySelector('.log-tail')`)
   assert.equal(await js(`document.querySelector('.warning-card .btn-primary').textContent`), 'Launch on a free port')
   assert.equal(await js(`document.querySelectorAll('.remedy-detail').length`), 1)
@@ -441,6 +445,44 @@ async function run(win) {
   await js(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='Replace certificate').click()`)
   await until(`!document.querySelector('.warning-card[role=alert]')`, 'replacement clears the warning')
   assert.equal(calls.filter(c => c[0] === 'replace-certificate').length, 1)
+
+  // Colors are typed one key at a time, and #1e9 is a color on the way to #1e90ff.
+  await js(`location.hash='#/tools/ux-2/edit'`)
+  await until(`!!document.querySelector('#iconColor') && !!document.querySelector('#env')`)
+  await js(`document.querySelectorAll('.tool-editor details').forEach(d => { d.open = true })`)
+  const type = async (id, text) => {
+    await js(`(() => { const el=document.getElementById('${id}'); el.focus(); el.select() })()`)
+    win.webContents.focus()
+    win.webContents.delete()
+    await pause(50)
+    assert.equal(await js(`document.getElementById('${id}').value`), '', 'a cleared field stays empty while it is edited')
+    for (const char of text) { win.webContents.insertText(char); await pause(20) }
+  }
+  const valueOf = id => js(`document.getElementById('${id}').value`)
+  await type('iconColor', '#1e90ff')
+  assert.equal(await valueOf('iconColor'), '#1e90ff')
+  await type('iconBackground', '#1e9')
+  assert.equal(await valueOf('iconBackground'), '#1e9', 'shorthand is not expanded mid-edit')
+  await js(`document.activeElement.blur()`)
+  await until(`document.getElementById('iconBackground').value==='#11ee99'`)
+
+  // A pasted .env file: a line that is not a variable blocks the save by number.
+  await js(`(() => { const el=document.getElementById('env'); el.focus(); el.select() })()`)
+  await win.webContents.insertText('API_KEY=abc\n# staging key\nexport FOO=bar\noops')
+  await until(`document.getElementById('env').value.endsWith('oops')`)
+  await click('.tool-editor button[type=submit]')
+  await until(`document.querySelector('.tool-editor .warning-card')?.textContent.includes('line 4')`)
+  await capture('env-invalid')
+  assert.equal(store.get('ux-2').env, undefined)
+  await js(`(() => { const el=document.getElementById('env'); el.focus(); el.setSelectionRange(el.value.length-5, el.value.length) })()`)
+  win.webContents.delete()
+  await until(`document.getElementById('env').value.endsWith('bar')`)
+  await click('.tool-editor button[type=submit]')
+  await until(`location.hash==='#/tools/ux-2'`, 'saved')
+  const edited = store.get('ux-2')
+  assert.deepEqual(edited.env, { API_KEY: 'abc', FOO: 'bar' })
+  assert.deepEqual([edited.iconColor, edited.iconBackground], ['#1e90ff', '#11ee99'])
+  console.log('OK: typed colors and pasted environment variables are saved as entered')
 
   assert.equal(errors.length, 0, errors.join('\n'))
   console.log('OK: route focus and titles, filter and menu keyboard access, clean views, card failures, finished scripts, push refresh, shared drafts, activity errors, streamed output, confirm dialog, Quick Open actions and toasts')

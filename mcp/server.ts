@@ -10,6 +10,7 @@ import { agentAccessInputSchema, portSchema, toolSchema } from '../shared/tool-v
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { randomUUID } from 'node:crypto'
+import path from 'node:path'
 import { z } from 'zod'
 import pkg from '../package.json'
 import { CapabilityGapStore } from '../shared/capability-gap-store'
@@ -29,6 +30,7 @@ import {
   claimedPorts,
   findFreePort,
   findPortOccupant,
+  moveAgentAccessPort,
   urlForPort,
   withForcedPort,
 } from '../shared/ports'
@@ -99,6 +101,8 @@ const processes = new ProcessManager(store, {
   receipts,
   // An explicit shelf_launch_tool is a request to keep the tool up.
   onUserStart: (toolId) => toolUses.claim(toolId),
+  // Tools outlive this server, so something else must keep reading their output.
+  outputRelayEntry: path.join(__dirname, 'output-relay.js'),
   // Thunk: the client's self-reported name (e.g. "claude-code") is only known
   // after the MCP initialize handshake, well before any tool call arrives.
   defaultOrigin: () => ({
@@ -454,6 +458,7 @@ server.registerTool(
     let suggestedPort: number | undefined
     let freeCandidates: number[] = []
     let portFixed = false
+    let agentAccess = args.agentAccess ?? existing?.agentAccess ?? []
 
     if (port && checkPort) {
       const toolId = existing?.id || args.id
@@ -508,6 +513,7 @@ server.registerTool(
           )
         } else if (args.autoFixPort && suggestedPort) {
           launchCommand = withForcedPort(launchCommand, suggestedPort, port)
+          agentAccess = moveAgentAccessPort(agentAccess, port, suggestedPort)
           port = suggestedPort
           url = urlForPort(url, suggestedPort)
           portFixed = true
@@ -530,7 +536,7 @@ server.registerTool(
         description: args.description ?? existing?.description,
         tags: args.tags || existing?.tags || [],
         capabilities: args.capabilities ?? existing?.capabilities ?? [],
-        agentAccess: (args.agentAccess ?? existing?.agentAccess ?? []).map((access) => ({
+        agentAccess: agentAccess.map((access) => ({
           ...access,
           id: access.id || randomUUID(),
           setupRequired: Boolean(access.setupRequired),

@@ -12,7 +12,7 @@ import {
   TOOL_FORM_ADVANCED_KEY,
   emptyTool,
   envToText,
-  textToEnv,
+  parseEnvText,
   hasLaunchOptions,
 } from '../lib/toolForm'
 import type { ProjectImportSuggestion, Tool } from '../types'
@@ -220,6 +220,12 @@ export function ToolFormPage() {
       }
     }
 
+    const parsedEnv = parseEnvText(envText)
+    if (parsedEnv.invalidLines.length > 0) {
+      setError(`Environment variables, line ${parsedEnv.invalidLines[0]}: use KEY=value. Put a value with line breaks in double quotes.`)
+      return
+    }
+
     setSaving(true)
     try {
       const saved = await saveTool({
@@ -237,7 +243,7 @@ export function ToolFormPage() {
           .map((capability) => capability.trim())
           .filter(Boolean),
         // Preserve multiline values and trailing spaces when editing another field.
-        env: envText === envToText(base.env) ? base.env : textToEnv(envText),
+        env: envText === envToText(base.env) ? base.env : parsedEnv.env,
         port: form.port && Number.isFinite(form.port) ? Number(form.port) : undefined,
       }, isEdit ? 'update' : 'create')
       guard.allowNavigation()

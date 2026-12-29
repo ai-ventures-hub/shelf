@@ -2,7 +2,7 @@
 import type { LaunchOrigin, PortConflictPolicy, Tool, ToolRuntimeState } from './contracts'
 import { remedyFor } from './launch-diagnostics'
 import type { LibraryStore } from './library-store'
-import { findFreePort, findPortOccupants, urlForPort, withForcedPort } from './ports'
+import { findFreePort, findPortOccupants, moveAgentAccessPort, urlForPort, withForcedPort } from './ports'
 import type { ExternalOwner } from './process-reconcile'
 import type { ProcessRuntimeSupport } from './process-runtime-support'
 import { adoptedRunNote, maskCommandEnvPrefix } from './types'
@@ -97,6 +97,7 @@ export async function resolvePortConflict(
     port: nextPort,
     url: nextUrl,
     launchCommand: nextLaunch,
+    agentAccess: moveAgentAccessPort(tool.agentAccess, previousPort, nextPort),
     env: { ...(tool.env || {}), PORT: String(nextPort) },
   }, tool.updatedAt)
   return { tool: saved, reassignedFrom: previousPort }

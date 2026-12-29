@@ -1,7 +1,7 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { Bot, ChevronDown, FileText, Palette, Plus, Variable } from 'lucide-react'
 import { previewBlocker as remotePreviewBlocker } from '../../shared/companion-preview-policy'
-import { textToEnv } from '../lib/toolForm'
+import { parseEnvText } from '../lib/toolForm'
 import { useToolAccess, usesGateway } from '../hooks/useToolAccess'
 import { ColorField } from './ColorField'
 import { LucideIconPicker } from './LucideIconPicker'
@@ -120,7 +120,7 @@ export function ToolFormAdvanced({
   }
 
   const envField = useRef<HTMLTextAreaElement>(null)
-  const variableCount = Object.keys(textToEnv(envText) || {}).length
+  const variableCount = Object.keys(parseEnvText(envText).env || {}).length
   const capabilityCount = capabilitiesText.split('\n').filter((line) => line.trim()).length
   useEffect(() => {
     if (!focusEnv) return
@@ -253,7 +253,7 @@ export function ToolFormAdvanced({
             placeholder={'NODE_ENV=development\nAPI_URL=http://localhost:3000'}
           />
           <p id="env-hint" className="field-hint">
-            Enter one <code>KEY=value</code> per line. Keep secrets in the project’s <code>.env.local</code> file.
+            Enter one <code>KEY=value</code> per line, or paste a <code>.env</code> file. Put a value with line breaks in double quotes. Keep secrets in the project’s <code>.env.local</code> file.
           </p>
         </div>
       </details>
