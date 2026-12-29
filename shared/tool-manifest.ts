@@ -99,6 +99,21 @@ function portOfUrl(value: string): number | undefined {
   }
 }
 
+/**
+ * The tool's URL as others may see it. Local tools often carry a session
+ * token in the query (Jupyter's ?token=), under names no list can cover, so
+ * the login and query stay behind. An in-app route (#/board) is kept.
+ */
+function shareableUrl(value: string | undefined): string | undefined {
+  if (!value || !isLoopbackUrl(value)) return undefined
+  const parsed = new URL(value)
+  parsed.username = ''
+  parsed.password = ''
+  parsed.search = ''
+  if (!/^#\/[^?=&]*$/.test(parsed.hash)) parsed.hash = ''
+  return parsed.toString()
+}
+
 function isLoopbackUrl(value: string): boolean {
   try {
     const parsed = new URL(value)
@@ -307,7 +322,9 @@ export function buildManifest(
   tool: Tool,
   opts: { appVersion: string; previous?: ToolManifest | null; now?: string },
 ): ManifestExportResult {
+  const url = shareableUrl(tool.url)
   const freeText: Array<[string, string | undefined]> = [
+    ['URL', url],
     ['name', tool.name],
     ['description', tool.description],
     ['launch command', tool.launchCommand],
@@ -363,7 +380,7 @@ export function buildManifest(
     description: tool.description,
     launchCommand: tool.launchCommand,
     port: tool.port,
-    url: tool.url && isLoopbackUrl(tool.url) ? tool.url : undefined,
+    url,
     tags: tool.tags.slice(),
     capabilities: tool.capabilities.slice(),
     agentAccess: tool.agentAccess.map((a) => ({

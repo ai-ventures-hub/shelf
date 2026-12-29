@@ -7,7 +7,7 @@ import {
   type ToolManifest
 } from './tool-manifest'
 import { ShareError } from './tool-share-errors'
-import { buildShareLink, detectGitRemote, repoToplevel } from './tool-share-git'
+import { buildShareLink, detectGitRemote, repoToplevel, shareableRemote } from './tool-share-git'
 import { sameDir } from './tool-share-paths'
 import type { Tool } from './types'
 
@@ -67,11 +67,24 @@ export async function exportToolManifest(
     }
   }
   const remote = await detectGitRemote(tool.projectPath)
+  if (!remote) return { manifestPath, manifest: built.manifest }
+  const shareable = shareableRemote(remote)
+  if (!shareable) {
+    return {
+      manifestPath,
+      manifest: built.manifest,
+      linkNote:
+        "This project's git remote is not an address a teammate can clone, so there is no link. Share it as a bundle, or point the remote at a hosted repository.",
+    }
+  }
   return {
     manifestPath,
     manifest: built.manifest,
-    remote: remote || undefined,
-    link: remote ? buildShareLink(remote) : undefined,
+    remote: shareable.url,
+    link: buildShareLink(shareable.url),
+    linkNote: shareable.loginRemoved
+      ? 'The git remote has a saved login. Shelf left it out of the link.'
+      : undefined,
   }
 }
 

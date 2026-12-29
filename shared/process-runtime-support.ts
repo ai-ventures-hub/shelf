@@ -75,6 +75,16 @@ export class ProcessRuntimeSupport {
     this.logs.set(toolId, [])
   }
 
+  /** The run new output belongs to, once clearLogs has opened one. */
+  runId(toolId: string): string | undefined {
+    return this.runIds.get(toolId)
+  }
+
+  /** Continue a run another host opened. */
+  attachRun(toolId: string, runId: string): void {
+    this.runIds.set(toolId, runId)
+  }
+
   appendLog(toolId: string, stream: LogLine['stream'], chunk: string): void {
     // Child pipes deliver arbitrary chunk boundaries: masking each fragment
     // independently lets a secret split across chunks slip through. Hold the

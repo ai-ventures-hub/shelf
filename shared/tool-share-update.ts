@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { ApplyUpdateInput, ApplyUpdateResult } from './contracts'
 import type { LibraryStore } from './library-store'
-import { urlForPort, withForcedPort } from './ports'
+import { moveAgentAccessPort, urlForPort, withForcedPort } from './ports'
 import type { ProcessManager } from './process-manager'
 import { ProcessOperations } from './process-operation'
 import { runBootstrap } from './project-bootstrap'
@@ -13,6 +13,47 @@ import { currentCommit, gitFailure, resolveGitBinary, runGit } from './tool-shar
 import { detectedInstall, localManifest, workingTreeFingerprint } from './tool-share-update-check'
 import type { Tool } from './types'
 import { clearUpdateJournal, readUpdateJournal, writeUpdateJournal } from './update-journal'
+
+/**
+ * The first untracked (ignored included) local file the incoming revision
+ * would replace. Besides the same path, a file can sit where the update needs
+ * a folder, and a folder where it needs a file.
+ */
+async function localFileInTheWay(git: string, cwd: string, from: string, to: string): Promise<{ file?: string; error?: boolean }> {
+  const list = async (...args: string[]) => {
+    const run = await runGit(git, ['-C', cwd, ...args], { timeoutMs: 10_000 })
+    return run.ok ? run.stdout.split('\0').filter(Boolean) : null
+  }
+  const incoming = await list('diff', '--name-only', '--no-renames', '--diff-filter=d', '-z', from, to)
+  const trackedFiles = await list('ls-files', '-z')
+  if (!incoming || !trackedFiles) return { error: true }
+  // macOS volumes usually ignore case and Unicode form, so a tracked file
+  // renamed only in case is found on disk under its new name too.
+  const key = (file: string) => file.normalize('NFC').toLowerCase()
+  const tracked = new Set(trackedFiles.map(key))
+  const checked = new Set<string>()
+  for (const file of incoming) {
+    const parts = file.split('/')
+    for (let depth = 1; depth <= parts.length; depth++) {
+      const candidate = parts.slice(0, depth).join('/')
+      if (checked.has(candidate)) continue
+      checked.add(candidate)
+      // lstat: a broken symlink is still a local file.
+      const stat = fs.lstatSync(path.join(cwd, candidate), { throwIfNoEntry: false })
+      if (!stat) break
+      if (tracked.has(key(candidate))) {
+        if (stat.isDirectory()) continue
+        break // git replaces its own file, so nothing below it is local
+      }
+      if (!stat.isDirectory()) return { file: candidate }
+      if (depth < parts.length) continue
+      const inside = await list('ls-files', '--others', '-z', '--', `:(literal)${candidate}`)
+      if (!inside) return { error: true }
+      if (inside.length) return { file: inside[0] }
+    }
+  }
+  return {}
+}
 
 /**
  * Pull after explicit confirmation. Metadata from the new manifest is
@@ -66,16 +107,15 @@ async function applyToolUpdateLocked(
   const runningState = deps.processes ? await deps.processes.getState(tool.id) : undefined
   const running = Boolean(runningState?.pid) || runningState?.status === 'running' || runningState?.status === 'starting' || runningState?.status === 'stopping'
   if (running) return failed('Stop this tool before updating its files, then check for updates again.')
+  if (!filesAlreadyApplied) {
+    // Both modes: a fast-forward also replaces files git ignores, silently.
+    const blocker = await localFileInTheWay(git, cwd, input.expectedRef, input.expectedTargetRef!)
+    if (blocker.error) return failed('Could not inspect incoming files. Nothing changed.')
+    if (blocker.file) return failed(`The update would overwrite an untracked local file: ${blocker.file}. Move it before retrying.`)
+  }
   if (!journal) {
     journal = { id: randomUUID(), toolId: tool.id, projectPath: cwd, input, beforeManifest: before || null, phase: 'prepared', completedSetup: [] }
     if (input.mode === 'take_theirs') {
-      const incoming = await runGit(git, ['-C', cwd, 'diff', '--name-only', '-z', input.expectedRef, input.expectedTargetRef], { timeoutMs: 10_000 })
-      if (!incoming.ok) return failed('Could not inspect incoming files. Nothing changed.')
-      for (const file of incoming.stdout.split('\0').filter(Boolean)) {
-        if (!fs.existsSync(path.join(cwd, file))) continue
-        const tracked = await runGit(git, ['-C', cwd, 'ls-files', '--error-unmatch', '--', file], { timeoutMs: 10_000 })
-        if (!tracked.ok) return failed(`The update would overwrite an untracked local file: ${file}. Move it before retrying.`)
-      }
       const snapshot = await runGit(git, ['-C', cwd, 'stash', 'create', 'Shelf update restore point'], { timeoutMs: 30_000 })
       if (!snapshot.ok) return failed('Could not preserve local changes. Nothing changed.')
       journal.restoreRef = `refs/shelf/backups/${journal.id}`
@@ -152,8 +192,11 @@ async function applyToolUpdateLocked(
     const accessKey = (list: ToolManifest['agentAccess']) =>
       JSON.stringify(list.map((a) => [a.kind, a.transport, a.entrypoint, a.setupRequired, a.notes]))
     if (accessKey(after.agentAccess) !== accessKey(before?.agentAccess || [])) {
-      if (accessKey(tool.agentAccess) === accessKey(before?.agentAccess || [])) {
-        next.agentAccess = after.agentAccess
+      // As with the command: a port Shelf moved is not a local edit.
+      const moved = tool.port && before?.port && tool.port !== before.port ? tool.port : undefined
+      const old = before?.agentAccess || []
+      if ([old, moveAgentAccessPort(old, before?.port, moved)].some((list) => accessKey(tool.agentAccess) === accessKey(list))) {
+        next.agentAccess = moveAgentAccessPort(after.agentAccess, after.port, moved)
         applied.push('agentAccess')
       } else skipped.push({ field: 'agentAccess', reason: editReason(before?.agentAccess) })
     }
@@ -167,6 +210,7 @@ async function applyToolUpdateLocked(
         if (before?.port && next.launchCommand === withForcedPort(next.launchCommand, before.port)) {
           next.launchCommand = withForcedPort(next.launchCommand, after.port, before.port)
         }
+        next.agentAccess = moveAgentAccessPort(next.agentAccess, before?.port, after.port)
         applied.push('port')
       } else skipped.push({ field: 'port', reason: `your copy runs on port ${tool.port}, which Shelf kept` })
     }

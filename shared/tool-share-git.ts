@@ -282,6 +282,27 @@ export function validateRepoUrl(raw: string): { ok: true; url: string } | { ok: 
   }
 }
 
+/**
+ * A remote as it can appear in a link. A login saved in an https address is
+ * the sender's own and is left out; the receiver signs in as themselves.
+ * Null when what remains is not an address a receiver could clone.
+ */
+export function shareableRemote(remote: string): { url: string; loginRemoved: boolean } | null {
+  let url = remote.trim()
+  let loginRemoved = false
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol === 'https:' && (parsed.username || parsed.password)) {
+      parsed.username = ''
+      parsed.password = ''
+      url = parsed.toString()
+      loginRemoved = true
+    }
+  } catch { /* git@host:path is not a URL */ }
+  const checked = validateRepoUrl(url)
+  return checked.ok ? { url: checked.url, loginRemoved } : null
+}
+
 export function buildShareLink(repoUrl: string): string {
   return `shelf://add?repo=${encodeURIComponent(repoUrl)}`
 }

@@ -283,6 +283,28 @@ export function urlForPort(existingUrl: string | undefined, port: number): strin
   return `http://127.0.0.1:${port}/`
 }
 
+/**
+ * Point agent interfaces at a tool's new port. Only loopback URLs on the old
+ * port move; commands and URLs of other services stay as declared.
+ */
+export function moveAgentAccessPort<T extends { entrypoint: string }>(
+  access: readonly T[],
+  from: number | undefined,
+  to: number | undefined,
+): T[] {
+  return access.map((item) => {
+    if (!from || !to || from === to) return item
+    try {
+      const parsed = new URL(item.entrypoint.trim())
+      const port = Number(parsed.port) || { 'http:': 80, 'https:': 443 }[parsed.protocol]
+      if (!/^https?:$/.test(parsed.protocol) || port !== from || !isLoopbackHostname(parsed.hostname)) return item
+      return { ...item, entrypoint: urlForPort(item.entrypoint, to) }
+    } catch {
+      return item // a command, not a URL
+    }
+  })
+}
+
 const ENV_PREFIX_RE = /^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S*)\s+)+/
 const PACKAGE_RUN_RE = /\b(npm|pnpm|yarn|bun)\s+run\b/
 /** next/vite/flask as the binary itself, not a folder such as next-app. */

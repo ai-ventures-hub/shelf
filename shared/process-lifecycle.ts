@@ -3,7 +3,9 @@
  * Kept separate so the supervisor class stays under the soft-launch size bar.
  */
 import { spawn, type ChildProcess, execFile } from 'node:child_process'
+import fs from 'node:fs'
 import net from 'node:net'
+import type { Readable } from 'node:stream'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
@@ -21,19 +23,76 @@ export function spawnLoginShell(
   command: string,
   opts: { cwd?: string; env?: Record<string, string> },
 ): ChildProcess {
-  const env = {
-    ...process.env,
-    ...opts.env,
-    FORCE_COLOR: '0',
-    NO_COLOR: '1',
-  }
-
   return spawn('/bin/zsh', ['-lc', command], {
     cwd: opts.cwd,
-    env,
+    env: launchEnv(opts.env),
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
+}
+
+function launchEnv(env?: Record<string, string>): NodeJS.ProcessEnv {
+  return { ...process.env, ...env, FORCE_COLOR: '0', NO_COLOR: '1' }
+}
+
+export interface RelayedChild {
+  child: ChildProcess
+  stdout: Readable | null
+  stderr: Readable | null
+  /**
+   * Resolves when all output has arrived, or after a second. The tool's exit
+   * can be seen before its last lines have come through the relay.
+   */
+  drained: () => Promise<void>
+}
+
+/**
+ * Launch a tool whose output keeps being read after this process exits; see
+ * output-relay.ts. The tool is still this process's own child. Falls back to
+ * plain pipes when the relay cannot start.
+ */
+export function spawnRelayedShell(
+  command: string,
+  opts: { cwd?: string; env?: Record<string, string> },
+  relay: { entry: string; root: string; toolId: string; runId: string },
+): RelayedChild {
+  const direct = (): RelayedChild => {
+    const child = spawnLoginShell(command, opts)
+    return { child, stdout: child.stdout, stderr: child.stderr, drained: async () => {} }
+  }
+  if (!fs.existsSync(relay.entry)) return direct()
+  const reader = spawn(
+    process.execPath,
+    [relay.entry, relay.root, relay.toolId, relay.runId, String(process.pid)],
+    {
+      detached: true,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'],
+    },
+  )
+  reader.on('error', () => { /* pid is unset below */ })
+  if (!reader.pid) return direct()
+  const [toolOut, toolErr] = [reader.stdio[3] as net.Socket, reader.stdio[4] as net.Socket]
+  let child: ChildProcess
+  try {
+    child = spawn('/bin/zsh', ['-lc', command], {
+      cwd: opts.cwd,
+      env: launchEnv(opts.env),
+      detached: true,
+      stdio: ['ignore', toolOut, toolErr],
+    })
+  } finally {
+    // The tool has its own copies. Holding these would hide its end of output.
+    toolOut.destroy()
+    toolErr.destroy()
+  }
+  const closed = new Promise<void>((resolve) => reader.once('close', () => resolve()))
+  return {
+    child,
+    stdout: reader.stdout,
+    stderr: reader.stderr,
+    drained: () => Promise.race([closed, sleep(1_000)]),
+  }
 }
 
 export async function runOnce(

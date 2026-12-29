@@ -5,13 +5,15 @@ import { classifyLaunchFailure, remedyFor } from './launch-diagnostics'
 import type { LibraryStore } from './library-store'
 import {
   findPortOccupants,
-  killPortOccupant
+  killPortOccupant,
+  moveAgentAccessPort,
 } from './ports'
 import {
   PORT_TIMEOUT_MS,
   runOnce,
   sanitizeEnv,
   spawnLoginShell,
+  spawnRelayedShell,
   terminateLeaderlessGroup,
   terminatePidGroup,
   terminateProcess,
@@ -85,6 +87,11 @@ export interface ProcessManagerOptions {
    * run Shelf started on demand is no longer stopped for idleness.
    */
   onUserStart?: (toolId: string) => void
+  /**
+   * Compiled output-relay script. Set by a host that exits while its tools
+   * keep running (the MCP server), so their output still has a reader.
+   */
+  outputRelayEntry?: string
 }
 
 /**
@@ -322,13 +329,20 @@ export class ProcessManager {
     }
 
     try {
-      const child = spawnLoginShell(tool.launchCommand, {
+      const spawnOptions = {
         cwd: tool.projectPath || undefined,
         env: sanitizeEnv({
           ...(tool.env || {}),
           ...(tool.port ? { PORT: String(tool.port) } : {}),
         }),
-      })
+      }
+      const relayEntry = this.options.outputRelayEntry
+      const runId = this.runtime.runId(toolId)
+      const relayed = relayEntry && runId
+        ? spawnRelayedShell(tool.launchCommand, spawnOptions, { entry: relayEntry, root: this.store.getRoot(), toolId, runId })
+        : undefined
+      const child = relayed?.child ?? spawnLoginShell(tool.launchCommand, spawnOptions)
+      const { stdout, stderr } = relayed ?? child
 
       const managed: ManagedProcess = {
         child,
@@ -357,10 +371,10 @@ export class ProcessManager {
 
       const stdoutDecoder = new StringDecoder('utf8')
       const stderrDecoder = new StringDecoder('utf8')
-      child.stdout?.on('data', (buf: Buffer) => {
+      stdout?.on('data', (buf: Buffer) => {
         this.runtime.appendLog(toolId, 'stdout', stdoutDecoder.write(buf))
       })
-      child.stderr?.on('data', (buf: Buffer) => {
+      stderr?.on('data', (buf: Buffer) => {
         this.runtime.appendLog(toolId, 'stderr', stderrDecoder.write(buf))
       })
 
@@ -383,14 +397,16 @@ export class ProcessManager {
         })
       })
 
-      child.on('exit', (code, signal) => {
+      const onExit = (code: number | null, signal: NodeJS.Signals | null) => {
+        // A stop and a new launch can both finish while the relay drains.
+        const open = this.processes.get(toolId)
+        if (open && open !== managed) return
         // Flush any multi-byte UTF-8 sequence and partial log line before classifying the exit.
         const tailOut = stdoutDecoder.end()
         if (tailOut) this.runtime.appendLog(toolId, 'stdout', tailOut)
         const tailErr = stderrDecoder.end()
         if (tailErr) this.runtime.appendLog(toolId, 'stderr', tailErr)
         this.runtime.flushLogs(toolId)
-        const open = this.processes.get(toolId)
         const current = this.runtime.peekState(toolId)
         // Stop still owns the group after its shell exits; retain it for retry
         // until group termination has actually succeeded.
@@ -445,6 +461,10 @@ export class ProcessManager {
           remedy: failureCode ? remedyFor(failureCode) : undefined,
           detail: classification?.detail,
         })
+      }
+      child.on('exit', (code, signal) => {
+        if (relayed) void relayed.drained().then(() => onExit(code, signal))
+        else onExit(code, signal)
       })
 
       this.store.touchLastLaunched(toolId)
@@ -466,6 +486,7 @@ export class ProcessManager {
               this.store.patch(toolId, {
                 url: sniffed.url,
                 port: sniffed.port,
+                agentAccess: moveAgentAccessPort(this.store.get(toolId)?.agentAccess ?? [], tool!.port, sniffed.port),
               }),
             )
             this.runtime.appendLog(
