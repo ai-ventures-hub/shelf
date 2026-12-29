@@ -336,10 +336,14 @@ async function run(win) {
   assert.equal(await js(`document.querySelector('.status-pill').dataset.status`), 'stopped')
   assert.equal(await js(`!!document.querySelector('.recent-runs')`), false)
   await capture('tool-stopped')
-  win.webContents.send('process:update', {
+  // The snapshot has to agree with the push: a library refresh that finishes
+  // later reads it, and on a slow CI runner that put the tool back to stopped.
+  const failedState = {
     toolId: 'ux-2', status: 'error', code: 'port_in_use', message: 'Port 4412 is busy.',
     detail: 'Port 4412 is busy.', exitCode: 1, port: 4412,
-  })
+  }
+  states = [...states.filter(state => state.toolId !== 'ux-2'), failedState]
+  win.webContents.send('process:update', failedState)
   await until(`!!document.querySelector('.warning-card .btn-primary') && !!document.querySelector('.log-tail')`)
   assert.equal(await js(`document.querySelector('.warning-card .btn-primary').textContent`), 'Launch on a free port')
   assert.equal(await js(`document.querySelectorAll('.remedy-detail').length`), 1)
