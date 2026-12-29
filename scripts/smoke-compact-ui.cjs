@@ -44,6 +44,9 @@ async function run(win) {
     fs.writeFileSync(path.join(process.env.SHELF_UI_CAPTURE_DIR, `${name}.png`), (await win.webContents.capturePage()).toPNG())
   }
   async function click(selector) {
+    // After a reload the cards render before health warnings arrive. A slow
+    // CI runner clicked a warning that was not there yet.
+    await until(`!!document.querySelector(${JSON.stringify(selector)})`)
     await js(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest'})`)
     await js(`document.querySelector(${JSON.stringify(selector)}).click()`)
     await pause(100)
