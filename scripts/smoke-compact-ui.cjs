@@ -24,7 +24,9 @@ const calls = []
 const errors = []
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 async function run(win) {
+  // Electron only says "Script failed to execute"; name the script that did.
   const js = code => win.webContents.executeJavaScript(code, true)
+    .catch(error => { throw Error(`${error.message} In: ${code.trim().slice(0, 200)}`) })
   async function press(keyCode) {
     app.focus({ steal: true })
     win.focus()
@@ -43,15 +45,22 @@ async function run(win) {
     fs.mkdirSync(process.env.SHELF_UI_CAPTURE_DIR, { recursive: true })
     fs.writeFileSync(path.join(process.env.SHELF_UI_CAPTURE_DIR, `${name}.png`), (await win.webContents.capturePage()).toPNG())
   }
-  async function click(selector) {
-    // After a reload the cards render before health warnings arrive. A slow
-    // CI runner clicked a warning that was not there yet.
-    await until(`!!document.querySelector(${JSON.stringify(selector)})`)
-    await js(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest'})`)
-    await js(`document.querySelector(${JSON.stringify(selector)}).click()`)
+  // Cards re-render as health, status and preferences arrive, in any order on
+  // a slow CI runner. Find and click in one step, once the control is there.
+  async function clickWhenReady(find) {
+    await until(`(() => { const el=${find}; if (!el || el.disabled) return false; el.scrollIntoView({block:'nearest'}); el.click(); return true })()`)
     await pause(100)
   }
-  async function mode(label) { await js(`[...document.querySelectorAll('.view-toggle button')].find(b=>b.textContent==='${label}').click()`); await pause(150) }
+  const click = selector => clickWhenReady(`document.querySelector(${JSON.stringify(selector)})`)
+  async function mode(label) {
+    await clickWhenReady(`[...document.querySelectorAll('.view-toggle button')].find(b=>b.textContent==='${label}')`)
+    await until(`document.querySelector('.view-toggle .is-selected')?.textContent==='${label}'`)
+    await pause(50)
+  }
+  async function called(...expected) {
+    for (let i = 0; i < 100 && calls.at(-1)?.[0] !== expected[0]; i++) await pause(50)
+    assert.deepEqual(calls.at(-1)?.slice(0, expected.length), expected)
+  }
   // Layout is measured once it has settled. Right after a reload the cards
   // can render a frame before health warnings or fonts arrive; a slow CI
   // runner caught that frame (2.2.0 follow-up). A real overlap persists
@@ -60,7 +69,8 @@ async function run(win) {
     let problems = []
     for (let attempt = 0; attempt < 40; attempt++) {
       await js(`document.fonts.ready.then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))`)
-      problems = await measure()
+      // A card replaced mid-measure is not settled either.
+      problems = await measure().catch(error => [error.message])
       if (!problems.length) return
       await pause(50)
     }
@@ -99,8 +109,7 @@ async function run(win) {
   await until(`document.querySelectorAll('.tool-card-compact .tool-icon svg').length===17`)
   await fit()
   await capture('compact-dark-wide')
-  assert.equal(await js(`document.querySelector('.control-launch').innerText`), 'Launch')
-  assert.equal(await js(`document.querySelector('.control-open').innerText`), 'Open')
+  await until(`document.querySelector('.control-launch')?.innerText==='Launch' && document.querySelector('.control-open')?.innerText==='Open'`)
   await js(`document.querySelector('.quick-open-trigger').focus()`)
   await click('.quick-open-trigger')
   await until(`document.activeElement.classList.contains('quick-open-input')`)
@@ -135,15 +144,15 @@ async function run(win) {
   await js(`location.hash='#/'`)
   await until(`!!document.querySelector('.tool-card-compact')`)
   await click('[aria-label="Launch AI Movie Studio"]')
-  assert.deepEqual(calls.at(-1), ['start', 'compact-0'])
+  await called('start', 'compact-0')
   await click('[aria-label="Stop Client Onboarding"]')
-  assert.deepEqual(calls.at(-1), ['stop', 'compact-4'])
+  await called('stop', 'compact-4')
   await click('[aria-label="Open WordPress Fleet in browser"]')
-  assert.equal(calls.at(-1)[0], 'open')
+  await called('open')
   await click('[aria-label="Add AI Movie Studio to favorites"]')
   await until(`document.querySelector('[aria-label="Remove AI Movie Studio from favorites"]')?.getAttribute('aria-pressed')==='true'`)
   await mode('Grid')
-  assert.equal(await js(`document.querySelector('.health-warning-trigger').textContent`), 'Port busy')
+  await until(`document.querySelector('.health-warning-trigger')?.textContent==='Port busy'`)
   assert.equal(await js(`document.querySelectorAll('.tool-card-compact').length`), 0)
   await click('.health-warning-trigger')
   await until(`!!document.querySelector(':popover-open')`)
@@ -208,7 +217,7 @@ async function run(win) {
   await js(`window.shelf.updatePrefs({uiMode:'developer'})`)
   win.webContents.reload()
   await until(`!!document.querySelector('.tool-card-compact[data-suggestion]') && !!document.querySelector('.health-warning-trigger')`)
-  assert.equal(await js(`document.querySelectorAll('.health-warning-trigger').length`), 1)
+  await until(`document.querySelectorAll('.health-warning-trigger').length===1`)
   await fit()
   await click('.health-warning-trigger')
   await until(`!!document.querySelector(':popover-open')`)
