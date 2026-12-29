@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.7.1 - 2026-12-29
+
+- **Agent launches.** Tools an agent starts keep running and logging after its session ends. Before, they could stop at their next line of output.
+- **Ports.** When Shelf moves a tool to a free port, the agent interfaces declared on the old port move with it.
+- **Privacy.** Secrets with quotes, backslashes or line breaks are now masked in answers to agents. Share links, manifests and bundles leave out logins saved in a git remote, anything after `?` in a tool's URL, `.envrc`, and files a parent repository ignores.
+- **Shared tools.** An update stops and names the file when it would overwrite a local file git ignores or does not track. A tool in a repository subfolder with committed files now shares only its committed files, as other repositories do.
+- **AI clients.** Connecting or disconnecting Codex keeps your other settings and comments. A client config that is a symbolic link stays one.
+- **Environment variables.** Paste a `.env` file as it is: comments, `export` and quoted or multi-line values are read correctly, and surrounding quotes are removed. A line Shelf cannot read stops the save and is named by number.
+- **Colors.** Hex colors can be typed without being rewritten along the way.
+- Updated build dependencies.
+
 ## 2.7.0 - 2026-12-13
 
 - **Library and tool details.** Switch between grid, list and compact views, find a tool with ⌘F, and use Quick Open with ⌘K. Review launch issues, logs and previous runs from the tool page.
