@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.2 - 2026-12-29
 
 - **Agents.** A tool's MCP server can be used again right after it restarts. A request to an endpoint that keeps streaming ends after 30 seconds and returns what arrived. An agent that saves back a tool it read no longer replaces hidden values with `***`.
 - **Agent launches.** Electron tools open normally when Shelf runs on its built-in Node.
