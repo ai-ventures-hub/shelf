@@ -35,6 +35,21 @@
 .launch-sequence span { min-width:0; }
 .launch-sequence span:first-of-type { margin-left:var(--space-1); }
 .collection-summary { justify-content:space-between; }
+.collection-summary.warning-card { align-items:flex-start; color:var(--ink); }
+.stack-result { min-width:0; flex:1; }
+.stack-result p { margin:0; }
+.stack-result ul { list-style:none; margin:var(--space-2) 0 0; padding:0; }
+.stack-result ul + p { margin-top:var(--space-2); }
+.stack-result li {
+  display:grid;
+  grid-template-columns:minmax(7rem,1fr) minmax(0,3fr) auto;
+  gap:var(--space-3);
+  padding-block:var(--space-2);
+  border-top:1px solid var(--line);
+}
+.stack-result li > span { max-height:4.5em; overflow:auto; }
+.stack-result a { color:var(--brand-strong); text-decoration:none; }
+.stack-result a:hover { text-decoration:underline; }
 .collection-backdrop.name-prompt-backdrop { align-items:center; padding:var(--space-6); }
 .collection-editor.name-prompt {
   display:flex;

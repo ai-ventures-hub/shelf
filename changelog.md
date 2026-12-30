@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Editing.** When a tool changes elsewhere while you edit it, Shelf adds those changes to your edits. If both changed the same setting, you choose which version to keep. Before, the only way on was to discard your edits.
+- **Collections.** Starting or stopping a collection names each tool that failed, says why, and links to its output. The result is still there after you leave the page, and a message tells you if it ends while you are elsewhere.
 - **Shared tools.** When an update did not finish, the update window says what happened in plain words, and Close no longer competes with the button that resumes it.
 - **Design profiles.** The live preview stays readable when a profile leaves out some colors.
 
