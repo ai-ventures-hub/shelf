@@ -215,7 +215,12 @@ export function UpdateSheet({ tool, open, onClose }: { tool: Tool; open: boolean
               </button>
             </>
           ) : (
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={onClose}>
+            <button
+              type="button"
+              className={`btn ${phase.kind === 'checked' && phase.check.state === 'recovery_required' ? 'btn-quiet' : 'btn-primary'}`}
+              disabled={busy}
+              onClick={onClose}
+            >
               {phase.kind === 'applied' ? 'Done' : 'Close'}
             </button>
           )}
