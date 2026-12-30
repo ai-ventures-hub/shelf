@@ -17,5 +17,5 @@
     "resolveJsonModule": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "companion"]
+  "include": ["src", "companion", "demo"]
 }
