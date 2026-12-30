@@ -23,7 +23,13 @@ import { friendlyLaunchError } from '../lib/launchErrorCopy'
 import { formatRelativeTime } from '../lib/relativeTime'
 import type { AccessCheck, DesignMdResult, ToolReadiness } from '../types'
 
+/** Keyed by tool: an action still running on one tool must not disable, or report its error on, the next. */
 export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' | 'runs' }) {
+  const { id } = useParams()
+  return <ToolDetail key={id} section={section} />
+}
+
+function ToolDetail({ section }: { section: 'overview' | 'runs' }) {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -79,8 +85,11 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
   const [designMd, setDesignMd] = useState<DesignMdResult | null>(null)
   const [readiness, setReadiness] = useState<(ToolReadiness & { checks?: Record<string, AccessCheck> }) | null>(null)
   const [checkingAccess, setCheckingAccess] = useState(false)
-  const latestToolId = useRef(id)
-  latestToolId.current = id
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
   // Tool Sharing: result line after "Share" and the updates sheet.
   const [shareStatus, setShareStatus] = useState<
     | { kind: 'copied'; link: string; envKeys: string[] }
@@ -98,29 +107,6 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
   // The Library card links here to confirm/deny a resolve suggestion.
   const { suggestions, resolve, dismiss } = useGapSuggestions()
   const toolSuggestions = suggestions.filter((s) => s.toolId === id)
-
-  // Reset per-tool transient UI state when navigating directly from /tools/A to /tools/B.
-  const prevToolIdRef = useRef(id)
-  useEffect(() => {
-    if (prevToolIdRef.current === id) return
-    prevToolIdRef.current = id
-    const result = (location.state as { registration?: import('../types').RegisterProjectResult } | null)?.registration
-    setActionError(
-      result?.outcome === 'saved_launch_failed'
-        ? result.state?.message || 'The tool was saved, but setup or launch failed. Review the Runs tab and check Environment to retry setup.'
-        : result?.outcome === 'needs_setup'
-          ? 'The tool was saved. Open Environment below to review the setup it needs before launching.'
-          : null,
-    )
-    setReportPreview(null)
-    setDesignMd(null)
-    setReadiness(null)
-    setReportCopied(false)
-    setShareStatus(null)
-    setUpdatesOpen(false)
-    setTeamShareOpen(false)
-    setPhoneOpen(false)
-  }, [id, location.state])
 
   useEffect(() => {
     if (section !== 'overview' || !id || !window.shelf?.getDesignMd) {
@@ -170,7 +156,7 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
   const canStart = status === 'stopped' || status === 'error'
   const showOpenUrlButton = status === 'running' && Boolean(current.url)
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<unknown>) {
     setBusy(true)
     setActionError(null)
     try {
@@ -220,7 +206,7 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
     if (!confirmed) return
     void run(async () => {
       await deleteTool(toolId)
-      navigate('/')
+      if (mounted.current) navigate('/')
     })
   }
 
@@ -535,10 +521,9 @@ export function ToolDetailPage({ section = 'overview' }: { section?: 'overview' 
                       disabled={checkingAccess}
                       title="Tries each interface once: starts its MCP server and asks for its tool list, sends one request to its HTTP API, and looks up its CLI without running it."
                       onClick={() => {
-                        const checkedId = tool.id
                         setCheckingAccess(true)
-                        void window.shelf.checkToolAccess(checkedId)
-                          .then((result) => { if (latestToolId.current === checkedId) setReadiness(result) })
+                        void window.shelf.checkToolAccess(tool.id)
+                          .then(setReadiness)
                           .catch(() => setActionError('Could not check the agent interfaces. Try again.'))
                           .finally(() => setCheckingAccess(false))
                       }}

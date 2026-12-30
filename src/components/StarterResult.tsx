@@ -28,7 +28,7 @@ export function StarterResult({ created, agents }: {
     document.title = `${tool.name} · Shelf`
   }, [tool.name])
 
-  async function run(work: () => Promise<void>) {
+  async function run(work: () => Promise<unknown>) {
     if (busy) return
     setBusy(true)
     setError('')

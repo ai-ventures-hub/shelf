@@ -20,7 +20,7 @@ import {
   runGit,
 } from './tool-share-git'
 import type { Tool } from './types'
-import { readUpdateJournal } from './update-journal'
+import { onlySetupRemains, readUpdateJournal } from './update-journal'
 
 async function resolveRemoteTarget(git: string, cwd: string): Promise<string | null> {
   const head = await runGit(git, ['-C', cwd, 'symbolic-ref', '-q', '--short', 'refs/remotes/origin/HEAD'], { timeoutMs: 10_000 })
@@ -64,7 +64,7 @@ export async function workingTreeFingerprint(cwd: string, trackedOnly = false): 
 /** Fetch and summarize. Touches nothing in the working tree. */
 export async function checkToolUpdates(tool: Tool, dataRoot = resolveShelfDataRoot()): Promise<UpdateCheck> {
   const pending = readUpdateJournal(dataRoot, tool)
-  if (pending) return { state: 'recovery_required', operationId: pending.id, input: { ...pending.input, resumeOperationId: pending.id }, message: `An update stopped during ${pending.phase.replaceAll('_', ' ')}. Review and resume the remaining steps. Local restore ref: ${pending.restoreRef || 'none needed'}.` }
+  if (pending) return { state: 'recovery_required', setupOnly: onlySetupRemains(pending), operationId: pending.id, input: { ...pending.input, resumeOperationId: pending.id }, message: `An update stopped during ${pending.phase.replaceAll('_', ' ')}. Review and resume the remaining steps. Local restore ref: ${pending.restoreRef || 'none needed'}.` }
   if (!tool.source || tool.source.kind !== 'git') return { state: 'not_shared' }
   const cwd = tool.projectPath
   if (!cwd || !fs.existsSync(cwd)) return { state: 'folder_missing' }

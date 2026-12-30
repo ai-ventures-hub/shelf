@@ -33,9 +33,10 @@ interface LibraryContextValue {
   deleteTool: (id: string) => Promise<void>
   saveCollection: (collection: Collection, expectedUpdatedAt?: string) => Promise<Collection>
   deleteCollection: (id: string) => Promise<void>
-  startTool: (id: string, options?: StartOptions) => Promise<void>
+  /** A launch that fails resolves with status 'error'; it does not throw. */
+  startTool: (id: string, options?: StartOptions) => Promise<ToolRuntimeState>
   stopTool: (id: string) => Promise<void>
-  restartTool: (id: string) => Promise<void>
+  restartTool: (id: string) => Promise<ToolRuntimeState>
   getLogs: (id: string, runId?: string) => Promise<LogLine[]>
   subscribeLogs: (id: string, cb: (line: LogLine) => void) => () => void
 }
@@ -180,6 +181,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setStates((prev) => ({ ...prev, [id]: state }))
       const nextTools = await window.shelf.listTools()
       setTools(nextTools)
+      return state
     },
     [],
   )
@@ -192,6 +194,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const restartTool = useCallback(async (id: string) => {
     const state = await window.shelf.restartTool(id)
     setStates((prev) => ({ ...prev, [id]: state }))
+    return state
   }, [])
 
   const getLogs = useCallback(async (id: string, runId?: string) => {

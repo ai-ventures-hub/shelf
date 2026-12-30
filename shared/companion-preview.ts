@@ -418,6 +418,9 @@ export class PreviewProxy {
         if (headers.location) headers.location = this.rewriteLocation(listener, headers.location)
         res.writeHead(backendRes.statusCode || 502, headers)
         backendRes.pipe(res)
+        // pipe() does not pass on a response the tool cut short. Without this
+        // the phone waits on it for good and an event stream never reconnects.
+        backendRes.once('close', () => { if (!backendRes.complete) res.destroy() })
       },
     )
     const close = () => { upstream.destroy(); response?.destroy(); res.destroy() }

@@ -17,6 +17,7 @@ import { CapabilityGapStore } from '../shared/capability-gap-store'
 import { deriveToolReadiness } from '../shared/capability-intelligence'
 import { AccessCheckStore } from '../shared/access-check-store'
 import { sweepIdleTools } from '../shared/idle-stop'
+import { restoreMaskedFields } from '../shared/masked-fields'
 import { readPrefsSnapshot } from '../shared/prefs-store'
 import { ToolUseStore } from '../shared/tool-use-store'
 import { registerGatewayTools } from './gateway-tools'
@@ -288,7 +289,8 @@ server.registerTool(
     },
     annotations: LOCAL_WRITE,
   },
-  async (args) => {
+  async (input) => {
+    let args = input
     const now = new Date().toISOString()
     let existing: Tool | undefined
     if (args.id) existing = store.get(args.id)
@@ -370,6 +372,19 @@ server.registerTool(
       }
     }
 
+    // Round-trip guard: agent-facing reads are MASKED ('***' for secrets in
+    // any text field). get_tool → tweak → upsert-back must keep the stored
+    // values instead of persisting the placeholders.
+    if (existing) {
+      const { fields, refused } = restoreMaskedFields(args, sanitizeToolForOutput(existing), existing)
+      if (refused) {
+        return errorResult(
+          `${refused} contains "***", which Shelf shows in place of a stored value. Send the real value, or leave ${refused} out to keep the stored one.`,
+        )
+      }
+      args = fields
+    }
+
     // Folder changes need the same acceptance as new folders. A sibling or a
     // move into an accepted folder stores that folder's own spelling, never a
     // caller's symlink that could be retargeted afterwards.
@@ -401,13 +416,9 @@ server.registerTool(
       }
     }
 
-    // Round-trip guard: agent-facing reads are MASKED ('***' env values,
-    // KEY=*** command prefixes). The routine get_tool → tweak → upsert-back
-    // pattern must restore the stored values instead of persisting the
-    // placeholders — otherwise the next launch exports DATABASE_URL=*** .
-    // Partial updates merge onto existing.env so adding one variable never
-    // silently wipes stored secrets; use unsetEnvKeys to delete keys explicitly.
-    const maskedExisting = existing ? sanitizeToolForOutput(existing) : undefined
+    // Env values are always masked, so '***' keeps the stored one. Partial
+    // updates merge onto existing.env so adding one variable never silently
+    // wipes stored secrets; use unsetEnvKeys to delete keys explicitly.
     let mergedEnv: Record<string, string> | undefined = existing?.env ? { ...existing.env } : undefined
     if (args.env) {
       mergedEnv = mergedEnv ? { ...mergedEnv } : {}
@@ -424,36 +435,12 @@ server.registerTool(
       for (const key of args.unsetEnvKeys) delete mergedEnv[key]
       if (Object.keys(mergedEnv).length === 0) mergedEnv = undefined
     }
-    const incomingStopCommand =
-      existing && args.stopCommand === maskedExisting?.stopCommand
-        ? existing.stopCommand
-        : args.stopCommand
-    const incomingNotes =
-      existing && args.notes === maskedExisting?.notes ? existing.notes : args.notes
-
-    // "***" stands for a value Shelf holds back. Edited masked text sent back
-    // would be saved as the literal mask and lose the stored value.
-    if (existing && maskedExisting) {
-      for (const key of ['launchCommand', 'stopCommand', 'notes'] as const) {
-        const incoming = args[key]
-        const shown = maskedExisting[key]
-        if (typeof incoming !== 'string' || !incoming.includes('***')) continue
-        if (incoming === shown || shown === existing[key]) continue
-        return errorResult(
-          `${key} contains "***", which Shelf shows in place of a stored value. Send the real value, or leave ${key} out to keep the stored one.`,
-        )
-      }
-    }
 
     const checkPort = args.checkPort !== false
     let port = args.port ?? existing?.port
     let url = args.url ?? existing?.url
     // Merge: an omitted launchCommand keeps the stored one.
-    let launchCommand =
-      args.launchCommand === undefined ||
-      (existing && args.launchCommand === maskedExisting?.launchCommand)
-        ? existing?.launchCommand ?? ''
-        : args.launchCommand
+    let launchCommand = args.launchCommand ?? existing?.launchCommand ?? ''
     const warnings: string[] = []
     let suggestedPort: number | undefined
     let freeCandidates: number[] = []
@@ -544,14 +531,14 @@ server.registerTool(
         favorite: args.favorite ?? existing?.favorite ?? false,
         projectPath,
         launchCommand,
-        stopCommand: incomingStopCommand ?? existing?.stopCommand,
+        stopCommand: args.stopCommand ?? existing?.stopCommand,
         url,
         port,
         env:
           portFixed && port
             ? { ...(mergedEnv ?? {}), PORT: String(port) }
             : mergedEnv,
-        notes: incomingNotes ?? existing?.notes,
+        notes: args.notes ?? existing?.notes,
         // Reaches only phones the user paired; an agent may ask for it so the
         // user can preview from the phone without a trip to the Mac.
         remotePreview: (args.remotePreview ?? existing?.remotePreview) ? true : undefined,

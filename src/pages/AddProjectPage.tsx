@@ -23,7 +23,9 @@ export function AddProjectPage() {
   const [inspecting, setInspecting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
-  const existing = review?.tool || tools.find((tool) => tool.projectPath === review?.suggestion?.projectPath)
+  // Saving adds the tool to the library before setup and launch finish. While
+  // that runs, the match is this page's own work, not an earlier registration.
+  const existing = review?.tool || (busy ? undefined : tools.find((tool) => tool.projectPath === review?.suggestion?.projectPath))
 
   const guard = useUnsavedChanges(Boolean(review && !existing), busy)
 
@@ -69,6 +71,7 @@ export function AddProjectPage() {
 
   async function save(autoLaunch: boolean) {
     if (!review || busy) return
+    const ticket = generation.current
     setPending(autoLaunch ? 'run' : 'save')
     setError(null)
     try {
@@ -91,6 +94,8 @@ export function AddProjectPage() {
       if (!result.tool)
         throw new Error(result.issues[0]?.message || 'The project could not be saved.')
       await refresh()
+      // The user has already moved on; don't pull them back.
+      if (ticket !== generation.current) return
       guard.allowNavigation()
       navigate(`/tools/${result.tool.id}`, { state: { registration: result } })
     } catch (err) {

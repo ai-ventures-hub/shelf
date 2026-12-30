@@ -166,15 +166,22 @@ export function normalizeCatalog(raw: unknown): NormalizedCatalog {
  * null when the repo has no catalog file (a fresh team repo), so the caller
  * can offer to start one instead of erroring.
  */
+/**
+ * The catalog file's own stat, or null when there is none. The repository's
+ * author controls this path, so a link is refused: following one would read,
+ * and on publish write, a file outside the clone.
+ */
+function catalogStat(file: string): fs.Stats | null {
+  const stat = fs.lstatSync(file, { throwIfNoEntry: false })
+  if (!stat) return null
+  if (!stat.isFile()) throw new Error(`${CATALOG_FILENAME} in that repository isn't a regular file; Shelf won't use it.`)
+  return stat
+}
+
 export function readCatalogFile(repoPath: string): NormalizedCatalog | null {
   const file = path.join(repoPath, CATALOG_FILENAME)
-  let stat: fs.Stats
-  try {
-    stat = fs.statSync(file)
-  } catch {
-    return null
-  }
-  if (!stat.isFile()) return null
+  const stat = catalogStat(file)
+  if (!stat) return null
   if (stat.size > MAX_CATALOG_BYTES) {
     throw new Error(
       `${CATALOG_FILENAME} is larger than ${Math.round(MAX_CATALOG_BYTES / 1024)} KB; Shelf won't read it.`,
@@ -257,21 +264,20 @@ export interface RawCatalog {
 
 export function readRawCatalog(repoPath: string): RawCatalog | null {
   const file = path.join(repoPath, CATALOG_FILENAME)
-  let stat: fs.Stats
-  try {
-    stat = fs.statSync(file)
-  } catch {
-    return null
-  }
-  if (!stat.isFile()) return null
+  const stat = catalogStat(file)
+  if (!stat) return null
   if (stat.size > MAX_CATALOG_BYTES) {
     throw new Error(
       `${CATALOG_FILENAME} is larger than ${Math.round(MAX_CATALOG_BYTES / 1024)} KB; Shelf won't read it.`,
     )
   }
+  return parseRawCatalog(fs.readFileSync(file, 'utf8'))
+}
+
+export function parseRawCatalog(text: string): RawCatalog {
   let parsed: unknown
   try {
-    parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    parsed = JSON.parse(text)
   } catch (err) {
     throw new Error(
       `${CATALOG_FILENAME} in that repository isn't valid JSON: ${
@@ -320,23 +326,43 @@ export function upsertRawEntry(raw: RawCatalog, entry: CatalogEntry): 'added' | 
   return 'added'
 }
 
-/** Re-apply rows the remote doesn't have; used when a push has to be rebased. */
-export function mergeRawEntries(raw: RawCatalog, rows: Record<string, unknown>[]): number {
-  let added = 0
-  for (const row of rows) {
+/**
+ * Re-apply this clone's own changes to the remote's version of the catalog.
+ * `base` is the version both came from: a row that still equals its base row
+ * is not a local change, so if the remote dropped or edited it, the remote
+ * wins. In a row edited here, only the keys that changed are put back.
+ * Without a known base, only rows the remote lacks are added.
+ */
+export function reapplyLocalRows(
+  raw: RawCatalog,
+  local: Record<string, unknown>[],
+  base: Record<string, unknown>[] | null,
+): void {
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+  const seen = new Set<string>()
+  for (const row of local) {
     const key = rawRepo(row)
-    if (!key) continue
-    if (raw.tools.some((existing) => rawRepo(existing) === key)) continue
-    raw.tools.push(row)
-    added += 1
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    const before = base?.find((item) => rawRepo(item) === key)
+    if (before && same(before, row)) continue
+    const index = raw.tools.findIndex((item) => rawRepo(item) === key)
+    if (index < 0) {
+      raw.tools.push(row)
+      continue
+    }
+    if (!base) continue
+    const changed = Object.entries(row).filter(([name, value]) => !before || !same(before[name], value))
+    raw.tools[index] = { ...raw.tools[index], ...Object.fromEntries(changed) }
   }
-  return added
 }
 
 export function writeRawCatalog(repoPath: string, raw: RawCatalog): void {
   raw.doc.tools = raw.tools
+  const file = path.join(repoPath, CATALOG_FILENAME)
+  catalogStat(file)
   fs.writeFileSync(
-    path.join(repoPath, CATALOG_FILENAME),
+    file,
     `${JSON.stringify(raw.doc, null, 2)}\n`,
     'utf8',
   )

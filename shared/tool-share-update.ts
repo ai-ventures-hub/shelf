@@ -12,7 +12,7 @@ import { GIT_MISSING_REMEDY } from './tool-share-errors'
 import { currentCommit, gitFailure, resolveGitBinary, runGit } from './tool-share-git'
 import { detectedInstall, localManifest, workingTreeFingerprint } from './tool-share-update-check'
 import type { Tool } from './types'
-import { clearUpdateJournal, readUpdateJournal, writeUpdateJournal } from './update-journal'
+import { clearUpdateJournal, onlySetupRemains, readUpdateJournal, writeUpdateJournal } from './update-journal'
 
 /**
  * The first untracked (ignored included) local file the incoming revision
@@ -81,6 +81,13 @@ async function applyToolUpdateLocked(
   let journal = readUpdateJournal(root, tool)
   if (journal) {
     if (input.resumeOperationId !== journal.id) return failed('An earlier update needs recovery. Check for updates again to resume it.')
+    if (input.skipSetup) {
+      if (!onlySetupRemains(journal)) return failed('This update has not finished changing files yet. Resume it first.')
+      // Nothing left touches files, so local repairs made since are fine. The
+      // next check can then fetch a version whose setup works.
+      clearUpdateJournal(root, cwd)
+      return { ok: true, message: 'Update finished without its remaining setup steps.', restoreRef: journal.restoreRef, tool, applied: [], skipped: [], missingEnvKeys: [], running: false }
+    }
     input = journal.input
   }
   // Target is a ref name we produced (origin/main); reject anything that
@@ -259,7 +266,7 @@ async function applyToolUpdateLocked(
       if (!result.ok) {
         journal.phase = 'setup_failed'
         writeUpdateJournal(root, journal)
-        return { ok: false, message: 'Files and library updated, but setup failed. Check for updates to retry the remaining setup steps.', tool: saved, ref, applied, skipped, missingEnvKeys, setup, running, operationId: journal.id, restoreRef: journal.restoreRef }
+        return { ok: false, message: 'Files and library updated, but setup failed. Check for updates to retry the remaining setup steps or finish without them.', tool: saved, ref, applied, skipped, missingEnvKeys, setup, running, operationId: journal.id, restoreRef: journal.restoreRef }
       }
       journal.completedSetup.push(command)
       writeUpdateJournal(root, journal)

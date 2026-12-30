@@ -319,6 +319,8 @@ export function StudioShell({ children }: { children: ReactNode }) {
       onDrop={(e) => {
         dragDepth.current = 0
         setDragActive(false)
+        // A drop target on the page, such as a profile's assets, took it.
+        if (e.defaultPrevented) return
         const file = e.dataTransfer.files[0]
         if (!file) return
         e.preventDefault()

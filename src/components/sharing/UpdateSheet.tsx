@@ -71,6 +71,19 @@ export function UpdateSheet({ tool, open, onClose }: { tool: Tool; open: boolean
     }
   }
 
+  async function resume(skipSetup: boolean) {
+    if (phase.kind !== 'checked' || phase.check.state !== 'recovery_required') return
+    const { input } = phase.check
+    setPhase({ kind: 'applying' })
+    try {
+      const result = await window.shelf.applyToolUpdate(tool.id, skipSetup ? { ...input, skipSetup } : input)
+      await refresh()
+      setPhase({ kind: 'applied', result })
+    } catch (err) {
+      setPhase({ kind: 'error', message: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   const busy = phase.kind === 'checking' || phase.kind === 'applying'
 
   return (
@@ -151,16 +164,11 @@ export function UpdateSheet({ tool, open, onClose }: { tool: Tool; open: boolean
 
         {phase.kind === 'checked' && phase.check.state === 'recovery_required' && <div className="warning-card" role="alert">
           <p>{phase.check.message}</p>
-          <button className="btn btn-primary" type="button" onClick={async () => {
-            if (phase.kind !== 'checked' || phase.check.state !== 'recovery_required') return
-            const input = phase.check.input
-            setPhase({ kind: 'applying' })
-            try {
-              const result = await window.shelf.applyToolUpdate(tool.id, input)
-              await refresh()
-              setPhase({ kind: 'applied', result })
-            } catch (err) { setPhase({ kind: 'error', message: err instanceof Error ? err.message : String(err) }) }
-          }}>Resume remaining update steps</button>
+          {phase.check.setupOnly && <p>If a setup command keeps failing, finish without it. Your files stay as they are, and Shelf can check for a newer version.</p>}
+          <div className="consent-actions">
+            {phase.check.setupOnly && <button className="btn" type="button" onClick={() => void resume(true)}>Finish without setup</button>}
+            <button className="btn btn-primary" type="button" onClick={() => void resume(false)}>Resume remaining update steps</button>
+          </div>
         </div>}
         {phase.kind === 'applied' && phase.result.restoreRef && <p className="consent-value">Local restore point: <code>{phase.result.restoreRef}</code></p>}
         <div className="consent-actions">
