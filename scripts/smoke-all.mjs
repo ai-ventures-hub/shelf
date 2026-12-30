@@ -82,6 +82,7 @@ async function main() {
   await run('gateway, checked readiness, idle stop', 'node', ['scripts/smoke-gateway.mjs'])
   await run('December 2026 audit regressions', 'node', ['scripts/smoke-audit-2026-12.mjs'])
   await run('smaller December 2026 audit regressions', 'node', ['scripts/smoke-audit-2026-12-small.mjs'])
+  await run('collection start and stop results', 'node', ['scripts/smoke-stack-results.mjs'])
   await run('merging edits with changes saved elsewhere', 'node', ['scripts/smoke-edit-conflicts.mjs'])
   await run('mcp new-tool prompt', 'node', ['scripts/smoke-mcp-new-tool.mjs'])
   await run('companion preview proxy', 'node', ['scripts/smoke-companion-preview.mjs'])

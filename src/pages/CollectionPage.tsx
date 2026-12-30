@@ -2,48 +2,20 @@
  * Collection detail reuses LibraryPage filtering, plus membership management
  * and stack actions (start/stop every member).
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Activity, ArrowRight, Bot, Layers, ListOrdered, Palette, Play, SlidersHorizontal, Square, X } from 'lucide-react'
+import { Activity, ArrowRight, Bot, Layers, ListOrdered, Palette, Play, SlidersHorizontal, Square } from 'lucide-react'
 import { LibraryPage } from './LibraryPage'
 import { useConfirm } from '../components/feedback/ConfirmDialog'
 import { errorText } from '../lib/errorText'
+import { dismissStackRun, leaveStackRun, runStack, useStackRun } from '../lib/stackRuns'
 import { useDesignProfiles } from '../hooks/useDesignProfiles'
 import { useLibrary } from '../hooks/useLibrary'
 import { usePrefs } from '../hooks/usePrefs'
 import { CollectionEditor } from '../components/CollectionEditor'
 import { OverflowMenu } from '../components/OverflowMenu'
-import type { Collection, CollectionActionResult } from '../types'
-
-function summarizeStackResult(
-  result: CollectionActionResult,
-  action: 'start' | 'stop',
-): string {
-  const counts = new Map<string, number>()
-  for (const r of result.results) {
-    counts.set(r.outcome, (counts.get(r.outcome) || 0) + 1)
-  }
-  const parts: string[] = []
-  const add = (outcome: string, label: string) => {
-    const n = counts.get(outcome)
-    if (n) parts.push(`${n} ${label}`)
-  }
-  if (action === 'start') {
-    add('started', 'started')
-    add('already_running', 'already running')
-    add('failed', 'failed')
-    add('blocked', 'blocked')
-    add('skipped', 'skipped')
-  } else {
-    add('stopped', 'stopped')
-    add('skipped_external', 'left running (not started by Shelf)')
-    add('not_running', 'not running')
-    add('failed', 'failed to stop')
-  }
-  const blocked = result.results.find((item) => item.outcome === 'blocked' && item.message)
-  if (blocked?.message) parts.push(blocked.message)
-  return parts.length ? parts.join(' · ') : 'Nothing to do.'
-}
+import { StackResult } from '../components/StackResult'
+import type { Collection } from '../types'
 
 export function CollectionPage() {
   const { collectionId } = useParams()
@@ -63,7 +35,7 @@ export function CollectionPage() {
       </div>
     </div>
   )
-  // Do not carry edits, launch feedback or library filters across collections.
+  // Do not carry edits or library filters across collections.
   return <CollectionDetail key={collection.id} collection={collection} />
 }
 
@@ -74,8 +46,9 @@ function CollectionDetail({ collection }: { collection: Collection }) {
   const { profiles } = useDesignProfiles()
   const confirm = useConfirm()
   const [editing, setEditing] = useState(false)
-  const [stackBusy, setStackBusy] = useState<'start' | 'stop' | null>(null)
-  const [summary, setSummary] = useState<{ text: string; failed: boolean } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const run = useStackRun(collection.id)
+  const stackBusy = run?.busy ? run.action : null
   const byId = new Map(tools.map(tool => [tool.id, tool]))
   const members = collection.toolIds.flatMap(id => byId.get(id) ?? [])
   const running = members.filter(tool => states[tool.id]?.status === 'running').length
@@ -83,28 +56,18 @@ function CollectionDetail({ collection }: { collection: Collection }) {
   const profile = profiles.find(item => item.id === collection.designProfileId)
   const ordered = collection.stack?.ordered
 
+  useEffect(() => () => leaveStackRun(collection.id), [collection.id])
+
   async function runStackAction(action: 'start' | 'stop') {
-    setStackBusy(action)
-    setSummary(null)
-    try {
-      const result =
-        action === 'start'
-          ? await window.shelf.startCollection(
-              collection.id,
-              // Same policy as single launches: simple mode heals busy ports.
-              prefs.uiMode === 'simple' ? { onPortConflict: 'reassign' } : undefined,
-            )
-          : await window.shelf.stopCollection(collection.id)
-      setSummary({
-        text: summarizeStackResult(result, action),
-        failed: result.results.some(item => item.outcome === 'failed' || item.outcome === 'blocked'),
-      })
-    } catch (err) {
-      setSummary({ text: errorText(err), failed: true })
-    } finally {
-      setStackBusy(null)
-      void refresh()
-    }
+    setError(null)
+    await runStack(collection, action, () => action === 'start'
+      ? window.shelf.startCollection(
+          collection.id,
+          // Same policy as single launches: simple mode heals busy ports.
+          prefs.uiMode === 'simple' ? { onPortConflict: 'reassign' } : undefined,
+        )
+      : window.shelf.stopCollection(collection.id))
+    void refresh()
   }
 
   async function remove() {
@@ -119,7 +82,7 @@ function CollectionDetail({ collection }: { collection: Collection }) {
       await deleteCollection(collection.id)
       navigate('/')
     } catch (err) {
-      setSummary({ text: errorText(err), failed: true })
+      setError(errorText(err))
     }
   }
 
@@ -171,15 +134,11 @@ function CollectionDetail({ collection }: { collection: Collection }) {
           ))}
         </div>
       )}
-      {summary && (
-        <div className={`collection-summary${summary.failed ? ' warning-card' : ''}`} role={summary.failed ? 'alert' : 'status'}>
-          {summary.text}
-          <button className="btn btn-quiet btn-icon btn-sm" aria-label="Dismiss result" onClick={() => setSummary(null)}><X size={15} aria-hidden /></button>
-        </div>
-      )}
+      {error && <div className="warning-card" role="alert">{error}</div>}
+      {run && <StackResult run={run} states={states} onDismiss={() => dismissStackRun(collection.id)} />}
       {editing && <CollectionEditor collection={collection} onClose={() => setEditing(false)} onSaved={() => {
         setEditing(false)
-        setSummary(null)
+        dismissStackRun(collection.id)
       }} />}
       {members.length ? <LibraryPage mode="collection" /> : (
         <div className="empty-state">

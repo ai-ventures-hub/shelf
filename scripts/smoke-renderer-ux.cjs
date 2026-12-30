@@ -463,6 +463,8 @@ async function run(win) {
     await js(`(() => { const el=document.getElementById('${id}'); el.focus(); el.select() })()`)
     win.webContents.focus()
     win.webContents.delete()
+    // A busy machine can take a while to deliver the key.
+    await until(`document.getElementById('${id}').value===''`, `${id} is cleared`)
     await pause(50)
     assert.equal(await js(`document.getElementById('${id}').value`), '', 'a cleared field stays empty while it is edited')
     for (const char of text) { win.webContents.insertText(char); await pause(20) }
