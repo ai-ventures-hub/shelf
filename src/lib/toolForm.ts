@@ -28,6 +28,18 @@ export function emptyTool(defaults?: {
   }
 }
 
+export function parseTags(text: string): string[] {
+  return text.split(',').map((tag) => tag.trim()).filter(Boolean)
+}
+
+/**
+ * One phrase per line (the field's hint). Commas belong to the phrase:
+ * "Collect client, production and development details" is one task.
+ */
+export function parseCapabilities(text: string): string[] {
+  return text.split('\n').map((capability) => capability.trim()).filter(Boolean)
+}
+
 /** Quoted only when plain `KEY=value` would not read back the same. */
 function envValueToText(value: string): string {
   if (!/[\r\n]|^["'\s]|\s$/.test(value)) return value
