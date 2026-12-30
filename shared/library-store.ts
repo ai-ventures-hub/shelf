@@ -183,7 +183,7 @@ export class LibraryStore {
     if (mode === 'update' && !previous) throw new Error('This tool was removed. Your edits have not been saved.')
     if (mode === 'create' && previous) throw new Error('A tool with this ID already exists.')
     if (previous && input.updatedAt !== previous.updatedAt) {
-      throw new Error('This tool changed in another window or agent. Your edits are still here. Reload the latest version before saving.')
+      throw new Error('This tool changed in another window or agent. Your edits are still here. Review the latest version, then save again.')
     }
     // Stamp only real capability changes — renames, icon edits, port
     // reassigns and launches must not re-qualify a tool for suggestions.

@@ -218,6 +218,25 @@
 .editor-bar .page-title { font-size:clamp(24px,2.1vw,30px); }
 .editor-bar .warning-card { margin-top:var(--space-3); max-height:24vh; overflow:auto; background:var(--panel); }
 .editor-bar .warning-card .btn { margin-left:var(--space-2); }
+.editor-bar .edit-conflicts { max-height:min(48vh,24rem); }
+.edit-conflicts-head { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-3); }
+.edit-conflicts p { margin:0; }
+.edit-conflicts ul + .field-hint { padding-top:var(--space-2); border-top:1px solid var(--line); }
+.edit-conflicts-actions { display:flex; flex:none; gap:var(--space-2); }
+.editor-bar .edit-conflicts .btn { margin-left:0; }
+.edit-conflicts ul { list-style:none; margin:var(--space-2) 0 0; padding:0; }
+.edit-conflicts li {
+  display:grid;
+  grid-template-columns:minmax(7rem,1fr) minmax(0,3fr) auto;
+  gap:var(--space-3);
+  align-items:center;
+  padding-block:var(--space-2);
+  border-top:1px solid var(--line);
+}
+.edit-conflicts dl { display:grid; gap:2px; margin:0; font-size:.85rem; }
+.edit-conflicts dl > div { display:grid; grid-template-columns:3.5rem minmax(0,1fr); }
+.edit-conflicts dt { color:var(--muted); }
+.edit-conflicts dd { margin:0; max-height:4.5em; overflow:auto; overflow-wrap:anywhere; white-space:pre-wrap; }
 .tool-editor :is(input,textarea,select,summary,button) { scroll-margin-top:7rem; }
 .tool-editor .field,.tool-editor .field-input,.tool-editor .tool-option summary span { min-width:0; }
 .tool-editor .field-hint { margin:0; font-weight:450; font-size:.79rem; }

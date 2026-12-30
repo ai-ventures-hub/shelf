@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Check, ChevronLeft, FolderOpen, ScanSearch, SquareTerminal, Star, Text } from 'lucide-react'
+import { ToolConflictCard } from '../components/ToolConflictCard'
 import { ToolIcon } from '../components/ToolIcon'
 import { LaunchOptions, ToolFormAdvanced } from '../components/ToolFormAdvanced'
 import { useConfirm } from '../components/feedback/ConfirmDialog'
@@ -12,9 +13,12 @@ import {
   TOOL_FORM_ADVANCED_KEY,
   emptyTool,
   envToText,
+  parseCapabilities,
   parseEnvText,
+  parseTags,
   hasLaunchOptions,
 } from '../lib/toolForm'
+import { describeConflict, draftOf, mergeToolEdits, takeLatest, type ToolDraft } from '../lib/toolMerge'
 import type { ProjectImportSuggestion, Tool } from '../types'
 
 export function ToolFormPage() {
@@ -22,7 +26,7 @@ export function ToolFormPage() {
   const navigate = useNavigate()
   const { search } = useLocation()
   const [searchParams] = useSearchParams()
-  const { tools, saveTool, loading } = useLibrary()
+  const { tools, saveTool, refresh, loading } = useLibrary()
   const existing = tools.find((tool) => tool.id === id)
   const confirm = useConfirm()
   const { prefs } = usePrefs()
@@ -48,7 +52,10 @@ export function ToolFormPage() {
   )
   const [envText, setEnvText] = useState(() => envToText(existing?.env))
   const baseRef = useRef<Tool | undefined>(existing)
-  const [conflicted, setConflicted] = useState(false)
+  /** Settings changed both here and elsewhere that the user has not settled. */
+  const [pending, setPending] = useState<string[]>([])
+  /** Settings taken from a version saved elsewhere during this edit. */
+  const [updated, setUpdated] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [suggestion, setSuggestion] = useState<ProjectImportSuggestion | null>(null)
@@ -69,21 +76,42 @@ export function ToolFormPage() {
     capabilitiesText !== base.capabilities.join('\n') ||
     envText !== envToText(base.env)
   const guard = useUnsavedChanges(dirty, saving)
+  const draft: ToolDraft = { form, tagsText, capabilitiesText, envText }
+  // The base is always the newest version seen, so it is the other side too.
+  const conflicts = pending.flatMap((item) => describeConflict(item, draft, base) ?? [])
+
+  function setDraft(next: ToolDraft) {
+    setForm(next.form)
+    setTagsText(next.tagsText)
+    setCapabilitiesText(next.capabilitiesText)
+    setEnvText(next.envText)
+  }
+
+  function startFrom(tool: Tool) {
+    baseRef.current = tool
+    setDraft(draftOf(tool))
+    setPending([])
+    setUpdated([])
+  }
 
   // Sync when library loads an existing tool after mount (Electron IPC is async).
   useEffect(() => {
-    if (!existing) return
-    if (baseRef.current?.id === existing.id && dirty) {
-      setConflicted(true)
+    // A save in flight brings its own new version; look again once it is over.
+    if (!existing || saving) return
+    const from = baseRef.current
+    if (from?.id !== existing.id || !dirty) {
+      if (from?.id !== existing.id || from.updatedAt !== existing.updatedAt) startFrom(existing)
       return
     }
+    if (from.updatedAt === existing.updatedAt) return
+    const merged = mergeToolEdits(from, draft, existing)
     baseRef.current = existing
-    setConflicted(false)
-    setForm(existing)
-    setTagsText(existing.tags.join(', '))
-    setCapabilitiesText(existing.capabilities.join('\n'))
-    setEnvText(envToText(existing.env))
-  }, [existing?.id, existing?.updatedAt])
+    setDraft(merged)
+    setPending((prev) => [...new Set([...prev, ...merged.conflicts])])
+    setUpdated((prev) => [...new Set([...prev, ...merged.updated])])
+    // The save this version refused can go ahead now.
+    setError((prev) => (prev?.includes('changed in another window') ? null : prev))
+  }, [existing?.id, existing?.updatedAt, saving])
 
   // Keep the saved disclosure preference for the optional launch controls.
   useEffect(() => {
@@ -194,9 +222,24 @@ export function ToolFormPage() {
     })
   }
 
+  async function discardEdits() {
+    if (!existing) return
+    const confirmed = await confirm({
+      title: 'Discard your edits?',
+      message: 'This page goes back to the latest saved version of the tool.',
+      confirmLabel: 'Discard my edits',
+      cancelLabel: 'Keep editing',
+      danger: true,
+    })
+    if (!confirmed) return
+    startFrom(existing)
+    setSuggestion(null)
+    setError(null)
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault()
-    if (saving || inspecting || conflicted || removed) return
+    if (saving || inspecting || conflicts.length > 0 || removed) return
     setError(null)
 
     if (!form.name.trim()) {
@@ -232,16 +275,8 @@ export function ToolFormPage() {
         ...form,
         name: form.name.trim(),
         launchCommand: form.launchCommand.trim(),
-        tags: tagsText
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean),
-        // One phrase per line (the field's hint). Commas belong to the phrase:
-        // "Collect client, production and development details" is one task.
-        capabilities: capabilitiesText
-          .split('\n')
-          .map((capability) => capability.trim())
-          .filter(Boolean),
+        tags: parseTags(tagsText),
+        capabilities: parseCapabilities(capabilitiesText),
         // Preserve multiline values and trailing spaces when editing another field.
         env: envText === envToText(base.env) ? base.env : parsedEnv.env,
         port: form.port && Number.isFinite(form.port) ? Number(form.port) : undefined,
@@ -250,7 +285,9 @@ export function ToolFormPage() {
       navigate(`/tools/${encodeURIComponent(saved.id)}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
+      // The tool may have changed a moment ago; read it so the edits can merge.
+      if (isEdit) void refresh()
+      // Only here: after a successful save this page is on its way out.
       setSaving(false)
     }
   }
@@ -285,7 +322,7 @@ export function ToolFormPage() {
             <div className="action-row">
               {dirty && <span className="field-hint">Unsaved changes</span>}
               <Link className="btn btn-quiet" to={back}>Cancel</Link>
-              <button type="submit" className="btn btn-primary" disabled={saving || inspecting || conflicted || removed}>
+              <button type="submit" className="btn btn-primary" disabled={saving || inspecting || conflicts.length > 0 || removed}>
                 <Check size={16} aria-hidden />
                 {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Add to library'}
               </button>
@@ -293,28 +330,18 @@ export function ToolFormPage() {
           </header>
           {error && <div className="warning-card" role="alert">{error}</div>}
           {removed && <div role="alert" className="warning-card">This tool was removed elsewhere. You can still copy your edits before leaving.</div>}
-          {!removed && conflicted && <div role="alert" className="warning-card">
-            This tool changed elsewhere. Your edits are preserved. Reload to review the latest version before saving.
-            <button type="button" className="btn" onClick={async () => {
-              if (!existing) return
-              const confirmed = await confirm({
-                title: 'Load the latest version?',
-                message: 'Your unsaved edits on this page are discarded.',
-                confirmLabel: 'Discard my edits',
-                cancelLabel: 'Keep editing',
-                danger: true,
-              })
-              if (!confirmed) return
-              baseRef.current = existing
-              setForm(existing)
-              setTagsText(existing.tags.join(', '))
-              setCapabilitiesText(existing.capabilities.join('\n'))
-              setEnvText(envToText(existing.env))
-              setConflicted(false)
-              setSuggestion(null)
-              setError(null)
-            }}>Reload latest</button>
-          </div>}
+          {!removed && (conflicts.length > 0 || updated.length > 0) && (
+            <ToolConflictCard
+              updated={updated}
+              conflicts={conflicts}
+              onKeepMine={(ids) => setPending((prev) => prev.filter((item) => !ids.includes(item)))}
+              onUseLatest={(item) => {
+                setDraft(takeLatest(item, draft, base))
+                setPending((prev) => prev.filter((other) => other !== item))
+              }}
+              onDiscard={() => void discardEdits()}
+            />
+          )}
         </div>
         <div className="tool-overview">
           <div className="stack">
