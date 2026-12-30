@@ -8,7 +8,7 @@ export function Hero() {
     <section className="hero2" aria-labelledby="hero-heading">
       <div className="hero2-inner">
         <div className="hero-text hero2-text">
-          <a className="release-link" href={`${RELEASES_URL}/tag/v2.7.0`}>
+          <a className="release-link" href={`${RELEASES_URL}/tag/v2.7.2`}>
             What’s new in Shelf 2.7 <ArrowUpRight size={15} aria-hidden />
           </a>
           <h1 id="hero-heading">
