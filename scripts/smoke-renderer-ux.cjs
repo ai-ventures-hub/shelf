@@ -271,6 +271,72 @@ async function run(win) {
   await until(`document.querySelectorAll('.log-panel .log-line').length===670 && !document.querySelector('.log-earlier')`, 'show earlier output')
   await capture('runs-output')
 
+  // Reading earlier output: rows on screen stay put while a busy tool prints
+  // far more than the window renders or the buffer keeps.
+  const push = (from, to, extra) => { for (let i = from; i < to; i++) win.webContents.send('logs:line', { id: `p${i}`, toolId: 'ux-0', stream: 'stdout', text: `pushed ${i}`, at: new Date().toISOString(), ...extra }) }
+  const reading = () => js(`(() => {
+    const el = document.querySelector('.log-panel'), box = el.getBoundingClientRect()
+    const row = [...el.querySelectorAll('.log-line')].find((line) => line.getBoundingClientRect().top >= box.top)
+    return { text: row.querySelector('span').textContent, top: Math.round(row.getBoundingClientRect().top - box.top), bottom: Math.round(el.scrollHeight - el.scrollTop - el.clientHeight) }
+  })()`)
+  const waiting = (text) => until(`document.querySelector('.log-new')?.textContent===${JSON.stringify(text)}`, `${text} waiting`)
+  assert.ok((await reading()).bottom <= 24, 'live output starts at the end')
+  await js(`document.querySelector('.log-panel').scrollTop = 4000`)
+  await pause(100)
+  const place = await reading()
+  push(640, 641)
+  await waiting('1 new line')
+  push(641, 4640)
+  await waiting('3,000+ new lines')
+  assert.deepEqual({ ...await reading(), bottom: 0 }, { ...place, bottom: 0 }, 'the row being read does not move')
+  await capture('runs-paused')
+  await click('.log-new')
+  await until(`!document.querySelector('.log-new') && [...document.querySelectorAll('.log-line')].at(-1).textContent.includes('pushed 4639')`, 'the button shows the newest output')
+  assert.ok((await reading()).bottom <= 24, 'and goes to it')
+  push(4640, 4650)
+  await until(`[...document.querySelectorAll('.log-line')].at(-1).textContent.includes('pushed 4649')`)
+  assert.ok((await reading()).bottom <= 24, 'following resumes')
+  assert.equal(await js(`!!document.querySelector('.log-new')`), false)
+
+  // With a filter on, only matching new lines are counted.
+  const filterOutput = (value) => js(`(() => { const el = document.querySelector('.log-filter-input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+  await filterOutput('pushed 46')
+  await until(`document.querySelector('.log-match-summary')?.textContent.includes('Showing 50 of 3000')`)
+  await js(`document.querySelector('.log-panel').scrollTop = 0`)
+  await pause(100)
+  push(9000, 9005)
+  push(4690, 4692)
+  await waiting('2 new lines')
+  await filterOutput('')
+  await until(`!document.querySelector('.log-match-summary')`)
+
+  // Earlier output is added above without moving the row being read.
+  await js(`document.querySelector('.log-panel').scrollTop = 0`)
+  await pause(100)
+  const firstRowTop = () => js(`Math.round(document.querySelector('.log-line[data-mark="top"]').getBoundingClientRect().top)`)
+  await js(`document.querySelector('.log-line').dataset.mark = 'top'`)
+  const topBefore = await firstRowTop()
+  const rowsBefore = await js(`document.querySelectorAll('.log-line').length`)
+  await click('.log-earlier')
+  await pause(100)
+  assert.equal(await js(`document.querySelectorAll('.log-line').length`), rowsBefore + 500)
+  assert.equal(await firstRowTop(), topBefore, 'showing earlier output keeps the place')
+
+  // With following off, new output waits; a new run always replaces old output.
+  await click('.log-follow input')
+  push(4650, 4660)
+  await waiting('10 new lines')
+  await click('.log-new')
+  await until(`!document.querySelector('.log-new') && [...document.querySelectorAll('.log-line')].at(-1).textContent.includes('pushed 4659')`)
+  push(4660, 4665, { runId: 'run-a' })
+  await waiting('5 new lines')
+  await click('.log-new')
+  await until(`!document.querySelector('.log-new')`)
+  push(4665, 4668, { runId: 'run-b' })
+  await until(`[...document.querySelectorAll('.log-line')].at(-1).textContent.includes('pushed 4667')`, 'a new run is not held back')
+  await click('.log-follow input')
+  assert.ok((await reading()).bottom <= 24)
+
   // Overview: live tail; confirm dialog uses verbs and keeps the tool on cancel.
   await js(`location.hash='#/tools/ux-0'`)
   await until(`!!document.querySelector('.log-tail') && document.querySelectorAll('.log-tail .log-line').length===8`, 'overview tail')
@@ -459,6 +525,10 @@ async function run(win) {
   await js(`location.hash='#/tools/ux-2/edit'`)
   await until(`!!document.querySelector('#iconColor') && !!document.querySelector('#env')`)
   await js(`document.querySelectorAll('.tool-editor details').forEach(d => { d.open = true })`)
+  // Leaving a field sends no blur event while another app has the keyboard, so
+  // the page is told it has focus whatever else is happening on this machine.
+  win.webContents.debugger.attach('1.3')
+  await win.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
   const type = async (id, text) => {
     await js(`(() => { const el=document.getElementById('${id}'); el.focus(); el.select() })()`)
     win.webContents.focus()
@@ -476,6 +546,7 @@ async function run(win) {
   assert.equal(await valueOf('iconBackground'), '#1e9', 'shorthand is not expanded mid-edit')
   await js(`document.activeElement.blur()`)
   await until(`document.getElementById('iconBackground').value==='#11ee99'`)
+  win.webContents.debugger.detach()
 
   // A pasted .env file: a line that is not a variable blocks the save by number.
   await js(`(() => { const el=document.getElementById('env'); el.focus(); el.select() })()`)
