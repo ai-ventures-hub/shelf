@@ -21,6 +21,16 @@ export interface UpdateJournal {
 export function onlySetupRemains(journal: UpdateJournal): boolean {
   return journal.phase === 'metadata_saved' || journal.phase === 'setup_failed'
 }
+/** What an unfinished update means for the person looking at it. */
+export function describePendingUpdate(journal: UpdateJournal): string {
+  const state = {
+    prepared: 'The last update was interrupted before it finished. Resume to complete it.',
+    files_applied: 'The new files are in place, but this tool’s library entry was not updated. Resume to complete it.',
+    metadata_saved: 'The update is installed, but its last steps did not finish.',
+    setup_failed: 'The update is installed, but a setup command failed.',
+  }[journal.phase]
+  return journal.restoreRef ? `${state} Your copy from before the update is saved in git as ${journal.restoreRef}.` : state
+}
 export function updateJournalPath(root: string, projectPath: string): string {
   return path.join(root, 'updates', `${createHash('sha256').update(path.resolve(projectPath)).digest('hex')}.json`)
 }

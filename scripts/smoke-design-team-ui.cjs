@@ -187,6 +187,31 @@ async function run(win) {
   await clickText('Back to selection')
   await click('.catalog-starter .name-prompt-actions button')
   await require('./check-collections-gaps.cjs')({ root, win, js, until, click, clickText, capture, setValue, fits })
+
+  // A profile with only a few colors stays readable in the dark preview: the
+  // card text and the card it sits on are not both dark.
+  const sparse = store.save({ name: 'Three Colors', direction: '', tokens: { color: { brand: color('#3955dc'), surface: color('#edf1ff'), ink: color('#151c43') } } })
+  await js(`location.hash = '#/design/${sparse.id}?preview=dark'`)
+  await until("document.querySelector('.dp-nav strong')?.textContent === 'Three Colors' && document.querySelector('[aria-label=\"Preview mode\"] button:last-child').getAttribute('aria-pressed') === 'true'")
+  await capture('preview-few-colors')
+  assert.deepEqual(await js("(() => { const card = getComputedStyle(document.querySelector('.dp-card')); return [card.backgroundColor, card.color] })()"), ['rgb(255, 255, 255)', 'rgb(21, 28, 67)'])
+
+  // An update whose setup failed: one main button, and it is not Close.
+  const { writeUpdateJournal } = require('../dist-electron/shared/update-journal')
+  const project = path.join(root, 'brand-kit')
+  fs.mkdirSync(project)
+  const library = new LibraryStore(root)
+  library.save({ ...library.get('kit'), projectPath: project })
+  writeUpdateJournal(root, { id: 'fixture', toolId: 'kit', projectPath: project, beforeManifest: null, phase: 'setup_failed', completedSetup: [],
+    input: { mode: 'fast_forward', target: 'origin/main', expectedRef: 'a', expectedTargetRef: 'b', expectedWorkingTree: 'c' } })
+  await js("location.hash = '#/tools/kit'")
+  await click('[aria-label="More actions"]')
+  await clickText('Check for updates')
+  await until("document.querySelector('dialog[open] .warning-card')?.textContent.includes('a setup command failed')")
+  await capture('update-setup-failed')
+  assert.deepEqual(await js("[...document.querySelectorAll('dialog[open] .btn-primary')].map((el) => el.textContent.trim())"), ['Resume remaining update steps'])
+  assert.equal(await js("[...document.querySelectorAll('dialog[open] button')].at(-1).textContent.trim()"), 'Close')
+
   assert.equal(errors.length, 0, errors.join('\n'))
   console.log('OK: gallery, mode overrides, autosave, JSON edits, filters, install consent, catalog recovery and narrow layouts')
 }

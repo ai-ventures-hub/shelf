@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Shared tools.** When an update did not finish, the update window says what happened in plain words, and Close no longer competes with the button that resumes it.
+- **Design profiles.** The live preview stays readable when a profile leaves out some colors.
+
 ## 2.7.2 - 2026-12-29
 
 - **Agents.** A tool's MCP server can be used again right after it restarts. A request to an endpoint that keeps streaming ends after 30 seconds and returns what arrived. An agent that saves back a tool it read no longer replaces hidden values with `***`.

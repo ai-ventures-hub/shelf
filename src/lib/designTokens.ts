@@ -2,6 +2,7 @@
 import type { DesignToken, DesignTokenGroup } from '../types'
 import { isDesignToken, flattenTokens as flattenGroup } from '../../shared/design-tokens'
 import type { FlatToken } from '../../shared/design-tokens'
+import { isDarkColor } from './color'
 export { isDesignToken, flattenTokens as flattenGroup, type FlatToken } from '../../shared/design-tokens'
 
 /** Leaves under one group path (e.g. 'color' or 'typography.font-family'). */
@@ -90,6 +91,25 @@ export function resolveModeTokens(
   for (const token of flattenGroup(tokens)) resolved.set(token.path, token.value)
   for (const token of flattenGroup(modeOverrides)) resolved.set(token.path, token.value)
   return resolved
+}
+
+/**
+ * Page, text and card colors for the live preview. A color the profile does
+ * not declare is chosen to suit the ones it does, not the mode: a profile with
+ * one light page and dark ink stays light in Dark, so its text stays readable.
+ */
+export function previewBaseColors(
+  declared: { bg?: string; fg?: string; surface?: string },
+  mode: 'light' | 'dark',
+): { bg: string; fg: string; surface: string } {
+  const inkIsDark = declared.fg ? isDarkColor(declared.fg) : null
+  const page = declared.bg ?? declared.surface
+  const dark = inkIsDark !== null ? !inkIsDark : ((page ? isDarkColor(page) : null) ?? mode === 'dark')
+  return {
+    bg: declared.bg ?? (dark ? '#101216' : '#f7f7f8'),
+    fg: declared.fg ?? (dark ? '#e8eaef' : '#1b1d22'),
+    surface: declared.surface ?? (dark ? '#181b21' : '#ffffff'),
+  }
 }
 
 /**

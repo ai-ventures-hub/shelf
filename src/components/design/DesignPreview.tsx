@@ -13,7 +13,7 @@
  * fallback stacks apply.
  */
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { flattenGroup, resolveModeTokens } from '../../lib/designTokens'
+import { flattenGroup, previewBaseColors, resolveModeTokens } from '../../lib/designTokens'
 import type { DesignAsset, DesignTokenGroup } from '../../types'
 
 interface DesignPreviewProps {
@@ -220,14 +220,18 @@ export function DesignPreview({
       return previewName ? `"${previewName}", ${v}, ${fallback}` : `${v}, ${fallback}`
     }
 
-    const dark = mode === 'dark'
-    const bg = color('background', 'bg', 'surface') ?? (dark ? '#101216' : '#f7f7f8')
-    const fg = color('ink', 'text', 'foreground') ?? (dark ? '#e8eaef' : '#1b1d22')
+    const { bg, fg, surface } = previewBaseColors(
+      {
+        bg: color('background', 'bg', 'surface'),
+        fg: color('ink', 'text', 'foreground'),
+        surface: color('panel', 'card', 'panel-raised'),
+      },
+      mode,
+    )
     const vars: Record<string, string> = {
       '--dp-bg': bg,
       '--dp-fg': fg,
-      '--dp-surface':
-        color('panel', 'card', 'panel-raised') ?? (dark ? '#181b21' : '#ffffff'),
+      '--dp-surface': surface,
       '--dp-muted': color('muted', 'secondary') ?? `color-mix(in srgb, ${fg} 60%, ${bg})`,
       '--dp-brand': color('brand', 'primary', 'accent') ?? '#4459d8',
       '--dp-danger': color('danger', 'error') ?? '#e5484d',

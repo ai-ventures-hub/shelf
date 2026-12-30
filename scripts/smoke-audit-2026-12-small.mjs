@@ -14,6 +14,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { buildSync } from 'esbuild'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
@@ -196,6 +197,7 @@ try {
     const stuck = await latest()
     assert.equal(stuck.state, 'recovery_required')
     assert.equal(stuck.setupOnly, true)
+    assert.equal(stuck.message, 'The update is installed, but a setup command failed.')
     assert.equal((await applyToolUpdate(store.get(saved.id), { ...stuck.input, resumeOperationId: 'someone-else', skipSetup: true }, { store })).ok, false)
     const finished = await applyToolUpdate(store.get(saved.id), { ...stuck.input, skipSetup: true }, { store })
     assert.equal(finished.ok, true, finished.message)
@@ -203,6 +205,40 @@ try {
     assert.equal(next.state, 'updates_available', JSON.stringify(next))
     assert.equal((await apply(next)).ok, true)
     assert.ok(fs.existsSync(path.join(copy, 'fixed.txt')), 'the corrected setup ran')
+  })
+
+  await check('an unfinished update is described in plain words, with a restore point only when there is one', () => {
+    const { describePendingUpdate } = dist('update-journal')
+    for (const phase of ['prepared', 'files_applied', 'metadata_saved', 'setup_failed']) {
+      const plain = describePendingUpdate({ phase })
+      assert.match(plain, /^The [^_]+\.$/, phase)
+      assert.doesNotMatch(plain, /saved in git|undefined/, phase)
+      assert.match(describePendingUpdate({ phase, restoreRef: 'refs/shelf/backups/x' }), /saved in git as refs\/shelf\/backups\/x\.$/, phase)
+    }
+  })
+
+  await check('the design preview picks undeclared colors that suit the declared ones', () => {
+    const load = (file) => {
+      const module = { exports: {} }
+      const code = buildSync({ entryPoints: [path.join(repo, 'src/lib', file)], bundle: true, format: 'cjs', platform: 'node', write: false }).outputFiles[0].text
+      new Function('module', 'exports', code)(module, module.exports)
+      return module.exports
+    }
+    const { isDarkColor } = load('color.ts')
+    for (const dark of ['#000', '#151c43', '#151c43ff', 'rgb(16, 18, 22)', 'rgb(5% 5% 5% / 50%)', 'hsl(230 50% 15%)', 'oklch(0.2 0.05 260)', 'oklch(20% 0.05 260)', 'lab(10 0 0)']) assert.equal(isDarkColor(dark), true, dark)
+    for (const light of ['#fff', '#edf1ff', 'rgba(255,255,255,.5)', 'hsl(230, 50%, 95%)', 'oklch(95% 0.02 260)', 'lch(95 5 260)']) assert.equal(isDarkColor(light), false, light)
+    for (const unknown of ['var(--x)', 'rebeccapurple', 'rgb(var(--x))', '']) assert.equal(isDarkColor(unknown), null, unknown)
+    const { previewBaseColors } = load('designTokens.ts')
+    for (const mode of ['light', 'dark']) {
+      for (const declared of [{ bg: '#edf1ff', fg: '#151c43' }, { fg: '#151c43' }, { bg: '#edf1ff' }, { surface: '#ffffff' }, { bg: '#101216' }, { fg: '#edf1ff' }, { bg: '#101216', fg: '#edf1ff' }, {}]) {
+        const { bg, fg, surface } = previewBaseColors(declared, mode)
+        const label = `${mode} ${JSON.stringify(declared)}`
+        assert.notEqual(isDarkColor(fg), isDarkColor(bg), `page text: ${label}`)
+        assert.notEqual(isDarkColor(fg), isDarkColor(surface), `card text: ${label}`)
+      }
+    }
+    assert.deepEqual(previewBaseColors({}, 'dark'), { bg: '#101216', fg: '#e8eaef', surface: '#181b21' })
+    assert.deepEqual(previewBaseColors({}, 'light'), { bg: '#f7f7f8', fg: '#1b1d22', surface: '#ffffff' })
   })
 
   await check('publishing keeps teammates\' removals and edits, and an edit that was never pushed', async () => {
