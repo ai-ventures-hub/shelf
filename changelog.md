@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Run output.** Scroll up in a busy tool's output and it stays still while you read. A button shows how many new lines are waiting and takes you to them. "Show earlier output" keeps your place.
+
 ## 2.8.0 - 2026-12-30
 
 - **Editing.** When a tool changes elsewhere while you edit it, Shelf adds those changes to your edits. If both changed the same setting, you choose which version to keep. Before, the only way on was to discard your edits.

@@ -1,3 +1,4 @@
+import { ArrowDown } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { LogLine } from '../types'
 
@@ -19,6 +20,20 @@ function keyFor(line: LogLine): string {
     fallbackKeys.set(line, key)
   }
   return key
+}
+
+/** The run the newest line belongs to, where lines say so. */
+function runOf(lines: LogLine[]): string | undefined {
+  for (let i = lines.length - 1; i >= 0; i--) if (lines[i].runId) return lines[i].runId
+  return undefined
+}
+
+/** Output that arrived after `held` was taken, as far as the buffer still has it. */
+function linesSince(held: LogLine[], lines: LogLine[]): { fresh: LogLine[]; more: boolean } {
+  const last = keyFor(held[held.length - 1])
+  for (let i = lines.length - 1; i >= 0; i--) if (keyFor(lines[i]) === last) return { fresh: lines.slice(i + 1), more: false }
+  // The buffer has since dropped everything held, and maybe newer lines too.
+  return { fresh: lines, more: true }
 }
 
 const logTime = new Intl.DateTimeFormat(undefined, {
@@ -54,20 +69,33 @@ export function LogPanel({
   const [query, setQuery] = useState('')
   const atBottom = useRef(true)
   const [renderCount, setRenderCount] = useState(RENDER_STEP)
+  /** Output as it was when the reader paused. New lines wait behind a button. */
+  const [heldLines, setHeld] = useState<LogLine[] | null>(null)
+  const jump = useRef(false)
+  /** Panel height before earlier rows are added above the reader. */
+  const heightBefore = useRef<number | null>(null)
+
+  // Held output ends with its run: a new run or another selection replaces it.
+  const heldRun = heldLines ? runOf(heldLines) : undefined
+  const currentRun = heldLines ? runOf(lines) : undefined
+  const ended = Boolean(heldLines) && (historical || lines.length === 0 || Boolean(heldRun && currentRun && heldRun !== currentRun))
+  const held = ended ? null : heldLines
+  const visible = held ?? lines
 
   const stderrCount = useMemo(
     () => lines.reduce((count, line) => count + (line.stream === 'stderr' ? 1 : 0), 0),
     [lines],
   )
   const needle = query.trim().toLowerCase()
-  const filtered = useMemo(() => {
-    if (stream === 'all' && !needle) return lines
-    return lines.filter((line) => {
+  const [filtered, waiting, more] = useMemo(() => {
+    const matching = (all: LogLine[]) => stream === 'all' && !needle ? all : all.filter((line) => {
       if (stream !== 'all' && line.stream !== stream) return false
       if (needle && !line.text.toLowerCase().includes(needle)) return false
       return true
     })
-  }, [lines, stream, needle])
+    const since = held ? linesSince(held, lines) : { fresh: [], more: false }
+    return [matching(visible), matching(since.fresh).length, since.more] as const
+  }, [visible, held, lines, stream, needle])
 
   const hidden = Math.max(0, filtered.length - renderCount)
   const shown = hidden > 0 ? filtered.slice(hidden) : filtered
@@ -75,10 +103,40 @@ export function LogPanel({
 
   // Follow only while the reader is already at the bottom; scrolling up to
   // read earlier output pauses it until they return.
+  const rows = filtered.length
+  const lastRow = rows ? keyFor(filtered[rows - 1]) : ''
   useLayoutEffect(() => {
     const el = panel.current
-    if (follow && atBottom.current && el) el.scrollTop = el.scrollHeight
-  }, [filtered, follow])
+    if (el && (jump.current || (follow && atBottom.current))) el.scrollTop = el.scrollHeight
+    jump.current = false
+  }, [rows, lastRow, follow])
+
+  // Earlier rows are added above; keep the row being read where it is.
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (el && heightBefore.current !== null) el.scrollTop += el.scrollHeight - heightBefore.current
+    heightBefore.current = null
+  }, [renderCount])
+
+  useEffect(() => {
+    if (!ended) return
+    atBottom.current = true
+    setHeld(null)
+    if (follow && panel.current) panel.current.scrollTop = panel.current.scrollHeight
+  }, [ended, follow])
+
+  // With following off from the start, hold before rows begin to drop off.
+  const full = !historical && !follow && !held && lines.length >= RENDER_STEP
+  useEffect(() => {
+    if (full) setHeld(lines)
+  }, [full, lines])
+
+  function showNew() {
+    atBottom.current = true
+    jump.current = true
+    setHeld(follow ? null : lines)
+    panel.current?.focus({ preventScroll: true })
+  }
 
   // A new run (buffer emptied) starts from the default window again.
   useEffect(() => {
@@ -120,12 +178,13 @@ export function LogPanel({
             onChange={(event) => {
               setFollow(event.target.checked)
               if (event.target.checked) atBottom.current = true
+              setHeld(event.target.checked || lines.length === 0 ? null : lines)
             }}
           />{' '}
           Follow new output
         </label>}
       </div>
-      <div
+      <div className="log-frame"><div
         ref={panel}
         className="log-panel"
         role="log"
@@ -135,6 +194,9 @@ export function LogPanel({
         onScroll={(event) => {
           const el = event.currentTarget
           atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK
+          if (historical || !follow) return
+          if (atBottom.current) setHeld(null)
+          else if (!held && lines.length > 0) setHeld(lines)
         }}
       >
         {lines.length === 0 ? (
@@ -151,7 +213,10 @@ export function LogPanel({
               <button
                 type="button"
                 className="btn btn-quiet btn-sm log-earlier"
-                onClick={() => setRenderCount((count) => count + RENDER_STEP)}
+                onClick={() => {
+                  heightBefore.current = panel.current?.scrollHeight ?? null
+                  setRenderCount((count) => count + RENDER_STEP)
+                }}
               >
                 Show earlier output ({hidden} {hidden === 1 ? 'line' : 'lines'})
               </button>
@@ -162,9 +227,15 @@ export function LogPanel({
           </>
         )}
       </div>
-      {filtering && lines.length > 0 ? (
+        {waiting > 0 && (
+          <button type="button" className="btn btn-sm log-new" onClick={showNew}>
+            <ArrowDown size={13} aria-hidden />{waiting.toLocaleString()}{more ? '+' : ''} new {waiting === 1 && !more ? 'line' : 'lines'}
+          </button>
+        )}
+      </div>
+      {filtering && visible.length > 0 ? (
         <p className="log-match-summary">
-          Showing {filtered.length} of {lines.length} {lines.length === 1 ? 'line' : 'lines'}
+          Showing {filtered.length} of {visible.length} {visible.length === 1 ? 'line' : 'lines'}
         </p>
       ) : null}
     </>
