@@ -3,7 +3,7 @@
 **Audited:** 2026-11-22  
 **Live URL:** https://shelfmcp.com/ (and `/download`)  
 **Product baseline:** Shelf `v2.5.0` (macOS Apple Silicon, Electron + React + bundled stdio MCP + phone Companion)  
-**Site codebase:** `site/` (Next.js App Router, Vercel project `shelf-site`)
+**Site codebase:** the `shelf-site` repo, which was `site/` in this repo when the audit was written, so `site/...` paths below are relative to that repo's root (Next.js App Router, Vercel project `shelf-site`)
 
 ---
 

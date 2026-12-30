@@ -10,9 +10,4 @@ release/
 .env.*
 !.env.example
 .vercel
-site/.vercel
-site/.deploy-payload.json
-site/scripts/
-site/*.docx
-site/**/*Vision*
 .claude/worktrees/

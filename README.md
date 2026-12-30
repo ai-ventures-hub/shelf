@@ -22,7 +22,7 @@ and read the logs from Shelf or a connected AI app.
 2. Choose **Launch**. For a web app, wait for **Running** and open the local URL.
 3. Stop it. The next time you need it, press `⌘K` in Shelf and search by name.
 
-[![Shelf library showing running and stopped local tools. Watch the demo.](site/public/app-library.png)](https://shelfmcp.com/docs/getting-started#demo)
+[![Shelf library showing running and stopped local tools. Watch the demo.](docs/app-library.png)](https://shelfmcp.com/docs/getting-started#demo)
 
 ### Connect your AI app (optional)
 
@@ -197,9 +197,9 @@ New tools you start in Shelf go in `~/Shelf Tools/` unless you choose another fo
 The optional first-launch survey goes to shelfmcp.com. Choose **Skip survey** to send nothing.
 The payload is your survey answers (what you shelved first, your role, how you heard about Shelf,
 which agents you use), an optional name and email you can skip, plus app version, platform and submission time. No tool
-names, no file paths, nothing recurring. The endpoint is
-[`site/src/app/api/onboarding/route.ts`](site/src/app/api/onboarding/route.ts) if you'd rather read it
-than take our word for it.
+names, no file paths, nothing recurring. The endpoint's code is in
+[`docs/onboarding-endpoint.md`](docs/onboarding-endpoint.md) if you'd rather read it than take
+our word for it.
 
 MCP responses mask every env value, plus inline `KEY=value` assignments in launch/stop
 commands and notes — agents see which keys exist, never the values.
@@ -258,7 +258,9 @@ Produces a standalone bundle at `dist-mcp/mcp/server.js` with MCP SDK deps inclu
 
 ### Marketing site
 
-The Next.js site lives in [`site/`](site/). See [`site/README.md`](site/README.md) for setup.
+The Next.js site (shelfmcp.com) lives in its own private repo, `shelf-site`, checked out next to this one at
+`../shelf-site`. See its README for setup. `npm run site:demo` builds the playable demo from this repo
+into `../shelf-site/public/demo`.
 
 <details>
 <summary><strong>Scripts</strong></summary>

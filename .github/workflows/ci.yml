@@ -1,5 +1,6 @@
-# Typecheck + full smoke gate + production build + audit on every push/PR,
-# plus a site lint/build job — CI must cover everything a release tag ships.
+# Typecheck + full smoke gate + production build + audit on every push/PR —
+# CI must cover everything a release tag ships. The marketing site has its
+# own repo (shelf-site) and its own CI.
 # Electron smokes need macOS (SIGABRT / hang risk under Linux sandbox).
 name: CI
 
@@ -49,37 +50,3 @@ jobs:
         run: node scripts/run-electron-smoke.mjs scripts/smoke-design-team-ui.cjs
       - name: Renderer UX checks
         run: node scripts/run-electron-smoke.mjs scripts/smoke-renderer-ux.cjs
-
-  site:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: site
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: site/package-lock.json
-
-      - name: Install
-        run: npm ci
-
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: Lint
-        run: npm run lint
-
-      - name: Onboarding route checks
-        run: npm run smoke:onboarding
-        env:
-          SHELF_REQUIRE_PG: '1'
-
-      - name: Build
-        run: npm run build
