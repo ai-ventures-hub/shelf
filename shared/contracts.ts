@@ -513,7 +513,8 @@ export interface UpdateCommit {
 }
 
 export type UpdateCheck =
-  | { state: 'recovery_required'; operationId: string; message: string; input: ApplyUpdateInput }
+  /** `setupOnly`: files and settings are updated; only setup commands are left, and they can be skipped. */
+  | { state: 'recovery_required'; operationId: string; message: string; input: ApplyUpdateInput; setupOnly?: boolean }
   | { state: 'not_shared' }
   | { state: 'folder_missing' }
   | { state: 'git_missing'; message: string; remedy: string }
@@ -564,6 +565,8 @@ export interface ApplyUpdateInput {
   expectedTargetRef: string
   expectedWorkingTree: string
   resumeOperationId?: string
+  /** With resumeOperationId: finish an update whose files are in place without its remaining setup. */
+  skipSetup?: boolean
   /** 'fast_forward' for a clean copy; 'take_theirs' discards local commits/changes. */
   mode: 'fast_forward' | 'take_theirs'
   /** Remote target shown on the sheet (e.g. origin/main). */

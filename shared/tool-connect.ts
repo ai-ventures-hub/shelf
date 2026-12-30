@@ -20,7 +20,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { isLoopbackHost } from './companion-preview-policy'
 import type { AccessCheck, AgentAccess, Tool } from './contracts'
-import { sanitizeEnv } from './process-lifecycle'
+import { inheritedEnv, sanitizeEnv } from './process-lifecycle'
 
 const execFileAsync = promisify(execFile)
 
@@ -97,7 +97,7 @@ export async function connectToolMcp(tool: ConnectableTool, access: AgentAccess)
           command: '/bin/zsh',
           args: ['-lc', access.entrypoint],
           cwd: tool.projectPath && fs.existsSync(tool.projectPath) ? tool.projectPath : undefined,
-          env: { ...stringEnv(process.env), ...sanitizeEnv(tool.env), FORCE_COLOR: '0', NO_COLOR: '1' },
+          env: { ...stringEnv(inheritedEnv()), ...sanitizeEnv(tool.env), FORCE_COLOR: '0', NO_COLOR: '1' },
           stderr: 'ignore',
         })
   const close = async () => {
@@ -132,7 +132,7 @@ export interface ToolHttpResponse {
   status: number
   contentType?: string
   body: string
-  /** True when the body was longer than Shelf returns. */
+  /** True when the body was longer than Shelf returns, or still arriving at the time limit. */
   truncated: boolean
   url: string
 }
@@ -176,10 +176,15 @@ export function requestToolHttp(access: AgentAccess, request: ToolHttpRequest = 
   }
 
   const transport = target.protocol === 'https:' ? https : http
+  const timeoutMs = request.timeoutMs ?? HTTP_TIMEOUT_MS
   return new Promise<ToolHttpResponse>((resolve, reject) => {
+    // A limit on the whole exchange, not on silence: an event stream that
+    // keeps talking would never end. What has arrived by then is returned.
+    let onDeadline = () => { req.destroy(new ToolConnectError('The tool did not answer in time.')) }
+    const deadline = setTimeout(() => onDeadline(), timeoutMs)
     const req = transport.request(
       target,
-      { method, headers, timeout: request.timeoutMs ?? HTTP_TIMEOUT_MS, rejectUnauthorized: false },
+      { method, headers, rejectUnauthorized: false },
       (res) => {
         const chunks: Buffer[] = []
         let size = 0
@@ -212,11 +217,16 @@ export function requestToolHttp(access: AgentAccess, request: ToolHttpRequest = 
             url: target.toString(),
           })
         }
+        onDeadline = () => {
+          truncated = true
+          finish()
+          res.destroy()
+        }
         res.on('end', finish)
         res.on('error', (err) => { if (!done) { done = true; reject(new ToolConnectError(messageOf(err))) } })
       },
     )
-    req.on('timeout', () => req.destroy(new ToolConnectError('The tool did not answer in time.')))
+    req.on('close', () => clearTimeout(deadline))
     req.on('error', (err: NodeJS.ErrnoException) => {
       reject(
         err instanceof ToolConnectError

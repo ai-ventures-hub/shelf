@@ -31,8 +31,18 @@ export function spawnLoginShell(
   })
 }
 
+/**
+ * This process's environment for a program that is not Shelf's own. When Shelf
+ * runs on its built-in Node, ELECTRON_RUN_AS_NODE is set for Shelf alone; an
+ * Electron app that inherits it starts as plain Node without a window.
+ */
+export function inheritedEnv(): NodeJS.ProcessEnv {
+  const { ELECTRON_RUN_AS_NODE: _own, ...env } = process.env
+  return env
+}
+
 function launchEnv(env?: Record<string, string>): NodeJS.ProcessEnv {
-  return { ...process.env, ...env, FORCE_COLOR: '0', NO_COLOR: '1' }
+  return { ...inheritedEnv(), ...env, FORCE_COLOR: '0', NO_COLOR: '1' }
 }
 
 export interface RelayedChild {
@@ -102,7 +112,7 @@ export async function runOnce(
 ): Promise<void> {
   await execFileAsync('/bin/zsh', ['-lc', command], {
     cwd,
-    env: { ...process.env, ...sanitizeEnv(env) },
+    env: { ...inheritedEnv(), ...sanitizeEnv(env) },
     timeout: 30_000,
   })
 }

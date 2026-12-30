@@ -34,6 +34,9 @@ const clientStatus = (configPath, extra = {}) => ({
 })
 const counts = { logs: 0, gaps: 0, suggestions: 0, receipts: 0 }
 const calls = []
+const startAnswers = {}
+const newProject = path.join(root, 'new-project')
+let finishRegister
 const previousRun = {
   id: 'previous', toolId: 'ux-0', toolName: 'Alpha Server', launchCommand: 'echo fixture',
   startedAt: new Date(Date.now() - 3600000).toISOString(), outcome: 'stopped',
@@ -490,6 +493,61 @@ async function run(win) {
   assert.deepEqual([edited.iconColor, edited.iconBackground], ['#1e90ff', '#11ee99'])
   console.log('OK: typed colors and pasted environment variables are saved as entered')
 
+  // Quick Open closes before the launch ends, and a failed launch resolves
+  // with an error state, so the toast is the only sign of it.
+  startAnswers['ux-2'] = () => ({ toolId: 'ux-2', status: 'error', message: 'Fixture port 4412 is busy.' })
+  win.webContents.send('app:quick-open')
+  await until(`!!document.querySelector('.quick-open-input')`)
+  await js(`(() => { const el=document.querySelector('.quick-open-input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(el,'Gamma'); el.dispatchEvent(new Event('input',{bubbles:true})) })()`)
+  await until(`document.querySelector('.quick-open-row.is-active')?.textContent.includes('Gamma Broken')`)
+  await js(`document.querySelector('.quick-open-input').focus()`)
+  await press('Enter', ['meta'])
+  await until(`[...document.querySelectorAll('.toast[data-tone=error]')].some(t=>t.textContent.includes('Could not launch Gamma Broken') && t.textContent.includes('Fixture port 4412 is busy'))`, 'a failed launch is reported')
+
+  // A launch still running on one tool leaves the next tool's page usable.
+  const launchButton = `[...document.querySelectorAll('.btn')].find(b=>/^(Launch|Retry launch)$/.test(b.textContent.trim()))`
+  let finishLaunch
+  startAnswers['ux-1'] = () => new Promise((resolve, reject) => { finishLaunch = () => reject(new Error('Beta could not start.')) })
+  await js(`location.hash='#/tools/ux-1'`)
+  await until(`document.querySelector('h1')?.textContent.includes('Beta Script') && ${launchButton} && !${launchButton}.disabled`)
+  await js(`${launchButton}.click()`)
+  await until(`${launchButton}.disabled`)
+  for (let i = 0; i < 100 && !finishLaunch; i++) await pause(50)
+  await js(`location.hash='#/tools/ux-2'`)
+  await until(`document.querySelector('h1')?.textContent.includes('Gamma Broken') && !!${launchButton}`)
+  assert.equal(await js(`${launchButton}.disabled`), false, 'the next tool can be launched')
+  finishLaunch()
+  await pause(300)
+  assert.equal(await js(`document.body.innerText.includes('Beta could not start')`), false, 'and does not show the first one\'s error')
+
+  // Selecting text past a dialog's edge keeps it open; a click outside closes it.
+  await click('[aria-label="More actions"]')
+  await until(`!!document.querySelector('[role=menu]')`)
+  await js(`[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent==='Remove').click()`)
+  await until(`!!document.querySelector('dialog[open][role=alertdialog]')`)
+  const inside = await js(`(() => { const r=document.querySelector('dialog[open] h2').getBoundingClientRect(); return {x:Math.round(r.x+4),y:Math.round(r.y+r.height/2)} })()`)
+  const mouse = (type, at) => win.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, ...at })
+  await js(`window.__clicks=0; document.querySelector('dialog[open]').addEventListener('click', e => { if (e.target===e.currentTarget) window.__clicks++ })`)
+  mouse('mouseDown', inside); mouse('mouseMove', { x: 20, y: 20 }); mouse('mouseUp', { x: 20, y: 20 })
+  await until(`window.__clicks===1`, 'releasing outside clicks the backdrop')
+  await pause(200)
+  assert.equal(await js(`!!document.querySelector('dialog[open]')`), true, 'a selection that ends outside keeps the dialog')
+  mouse('mouseDown', { x: 20, y: 20 }); mouse('mouseUp', { x: 20, y: 20 })
+  await until(`!document.querySelector('dialog[open]')`, 'a click outside closes the dialog')
+
+  // Add and run: the library lists the new tool while its setup still runs.
+  await js(`location.hash='#/tools/new'`)
+  await until(`!!document.querySelector('.project-drop button')`)
+  await click('.project-drop button')
+  await until(`!!document.querySelector('.project-review')`)
+  await js(`[...document.querySelectorAll('.project-review button')].find(b=>b.textContent.trim()==='Add and run').click()`)
+  await until(`!!document.querySelector('.sidebar a[href="#/"]')?.getAttribute('aria-label')?.includes('3 tools')`, 'the library picked up the new tool')
+  await pause(200)
+  assert.equal(await js(`!!document.querySelector('.project-review') && !document.body.innerText.includes('already registered')`), true, 'progress stays on screen')
+  finishRegister()
+  await until(`location.hash==='#/tools/ux-new'`, 'the finished tool opens')
+  console.log('OK: failed Quick Open launches, independent tool pages, text selection in dialogs, and Add and run progress')
+
   assert.equal(errors.length, 0, errors.join('\n'))
   console.log('OK: route focus and titles, filter and menu keyboard access, clean views, card failures, finished scripts, push refresh, shared drafts, activity errors, streamed output, confirm dialog, Quick Open actions and toasts')
 }
@@ -549,8 +607,17 @@ app.whenReady().then(() => {
     'activity:board': () => { if (boardFails) throw new Error('Fixture board is unavailable.'); return activity },
     'process:start': (_e, id, options) => {
       calls.push(['start', id, options])
+      if (startAnswers[id]) return startAnswers[id]()
       if (id === 'ux-2') throw new Error('Fixture launch refused.')
       return { toolId: id, status: 'running' }
+    },
+    'tools:pickFolder': () => newProject,
+    'tools:registerProject': async (_e, folder, options) => {
+      const result = { outcome: 'saved', autoRunnable: true, autoRunReason: '', setupNeeds: [], issues: [], created: true, suggestion: { projectPath: folder, name: 'New Project', launchCommand: 'echo fixture' } }
+      if (options?.dryRun) return result
+      const tool = store.save({ id: 'ux-new', name: 'New Project', projectPath: folder, launchCommand: 'echo fixture', tags: [] })
+      await new Promise(resolve => { finishRegister = resolve })
+      return { ...result, tool }
     },
     'process:stop': (_e, id) => { calls.push(['stop', id]); return { toolId: id, status: 'stopped' } },
     'system:openUrl': (_e, url) => { calls.push(['open', url]) },

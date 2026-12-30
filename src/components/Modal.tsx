@@ -14,6 +14,7 @@ export function Modal({
   onDismiss: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const pressedBackdrop = useRef(false)
   useEffect(() => {
     if (!open || !ref.current) return
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -33,8 +34,13 @@ export function Modal({
         event.preventDefault()
         if (!busy) onDismiss()
       }}
+      onPointerDown={(event) => {
+        pressedBackdrop.current = event.target === event.currentTarget
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && !busy) onDismiss()
+        // A text selection released over the backdrop also clicks it, so the
+        // press has to start there too.
+        if (event.target === event.currentTarget && pressedBackdrop.current && !busy) onDismiss()
       }}
     >
       {children}

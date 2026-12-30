@@ -17,6 +17,10 @@ export interface UpdateJournal {
   appliedFingerprint?: string
   completedSetup: string[]
 }
+/** Files and library entry are updated; at most setup commands remain. */
+export function onlySetupRemains(journal: UpdateJournal): boolean {
+  return journal.phase === 'metadata_saved' || journal.phase === 'setup_failed'
+}
 export function updateJournalPath(root: string, projectPath: string): string {
   return path.join(root, 'updates', `${createHash('sha256').update(path.resolve(projectPath)).digest('hex')}.json`)
 }

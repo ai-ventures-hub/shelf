@@ -10,6 +10,7 @@
  * it. Only interfaces on this Mac are reachable (see shared/tool-connect.ts).
  */
 import { z } from 'zod'
+import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
 import type { AccessCheckStore } from '../shared/access-check-store'
@@ -71,6 +72,16 @@ type Refusal = ReturnType<typeof errorResult>
 function safeDetail(tool: Tool, text: string): string {
   const line = maskSecrets(text.replace(/\s+/g, ' ').trim(), toolSecretValues(tool))
   return line.length > MAX_DETAIL_CHARS ? `${line.slice(0, MAX_DETAIL_CHARS)}…` : line
+}
+
+/**
+ * The session is gone and this request was never acted on: the connection had
+ * closed, or an HTTP server that restarted refused a session id it does not
+ * know (404 in the MCP spec; many servers answer 400).
+ */
+function sessionIsDead(err: unknown): boolean {
+  if (err instanceof McpError) return err.code === ErrorCode.ConnectionClosed
+  return err instanceof StreamableHTTPError && (err.code === 404 || err.code === 400)
 }
 
 export function registerGatewayTools(host: GatewayHost): Gateway {
@@ -135,9 +146,9 @@ export function registerGatewayTools(host: GatewayHost): Gateway {
     try {
       return await work(first.session)
     } catch (err) {
-      const closed = err instanceof McpError && err.code === ErrorCode.ConnectionClosed
-      if (closed) await drop(keyOf(tool, access), first.entry)
-      if (!closed || !first.reused) throw err
+      const dead = sessionIsDead(err)
+      if (dead) await drop(keyOf(tool, access), first.entry)
+      if (!dead || !first.reused) throw err
       return work((await sessionFor(tool, access)).session)
     }
   }

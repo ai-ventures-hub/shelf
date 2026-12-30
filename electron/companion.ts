@@ -126,6 +126,8 @@ export class CompanionManager {
       try { this.knownDraftIds = new Set(this.deps.toolDrafts.list().map((draft) => draft.id)) } catch { /* next change seeds it */ }
     }
     if (!prefs.companionKeepAwake) this.releaseBlocker()
+    // Turned on while a phone is already connected.
+    else if (this.clientCount > 0) this.onClientsChanged(this.clientCount)
     if (!prefs.companionEnabled) {
       await this.stopServer()
       this.error = null

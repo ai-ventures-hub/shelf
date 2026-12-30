@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.7.2 - 2026-12-29
+
+- **Agents.** A tool's MCP server can be used again right after it restarts. A request to an endpoint that keeps streaming ends after 30 seconds and returns what arrived. An agent that saves back a tool it read no longer replaces hidden values with `***`.
+- **Agent launches.** Electron tools open normally when Shelf runs on its built-in Node.
+- **Shared tools.** When an update's setup command keeps failing, finish without it and keep getting updates.
+- **Team catalogs.** Publishing keeps entries teammates removed or edited as they left them, and keeps your own edit from an earlier failed push. A catalog file that is a link is refused.
+- **Companion.** A stream the tool drops also ends on the phone. "Stay awake" covers a phone that is already connected.
+- **Fixes.** Failed launches from Quick Open show a message. A logo dropped on a design profile stays there. "Add and run" keeps its progress on screen. Leaving a design profile right after an edit takes one click. A slow launch no longer disables the next tool you open. Selecting text past a dialog's edge no longer closes it.
+
 ## 2.7.1 - 2026-12-29
 
 - **Agent launches.** Tools an agent starts keep running and logging after its session ends. Before, they could stop at their next line of output.

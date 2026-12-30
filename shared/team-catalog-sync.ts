@@ -16,9 +16,10 @@ import path from 'node:path'
 import {
   CATALOG_FILENAME,
   emptyRawCatalog,
-  mergeRawEntries,
   readCatalogFile,
+  parseRawCatalog,
   readRawCatalog,
+  reapplyLocalRows,
   upsertRawEntry,
   writeRawCatalog,
   type CatalogEntry
@@ -399,9 +400,22 @@ function isNonFastForward(run: GitRun): boolean {
   )
 }
 
+/** The catalog as it was where this clone and the fetched remote parted; null when that is unknown. */
+async function baseRows(git: string, dir: string): Promise<Record<string, unknown>[] | null> {
+  const base = await runGit(git, ['-C', dir, 'merge-base', 'HEAD', 'FETCH_HEAD'], { timeoutMs: GIT_TIMEOUT_MS })
+  if (!base.ok) return null
+  const show = await runGit(git, ['-C', dir, 'show', `${base.stdout.trim()}:${CATALOG_FILENAME}`], { timeoutMs: GIT_TIMEOUT_MS })
+  if (!show.ok) return []
+  try {
+    return parseRawCatalog(show.stdout).tools
+  } catch {
+    return []
+  }
+}
+
 /**
- * Take the remote's version of the catalog and re-apply the rows only this
- * clone has, newest entry included. `reset --hard` is safe here BECAUSE the
+ * Take the remote's version of the catalog and re-apply the rows this clone
+ * added or edited, newest entry included. `reset --hard` is safe here BECAUSE the
  * local rows are captured first and merged back — the commits are disposable,
  * the entries are not.
  */
@@ -420,13 +434,14 @@ async function rebaseOntoRemote(
     { timeoutMs: CLONE_TIMEOUT_MS },
   )
   if (!fetch.ok) return false
+  const base = await baseRows(git, dir)
   const reset = await runGit(git, ['-C', dir, 'reset', '--hard', '--quiet', 'FETCH_HEAD'], {
     timeoutMs: GIT_TIMEOUT_MS,
   })
   if (!reset.ok) return false
 
   const raw = readRawCatalog(dir) || emptyRawCatalog()
-  mergeRawEntries(raw, localRows)
+  reapplyLocalRows(raw, localRows, base)
   const action = upsertRawEntry(raw, pending)
   writeRawCatalog(dir, raw)
   await commitCatalog(git, dir, action, pending.name)

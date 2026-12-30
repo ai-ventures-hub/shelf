@@ -18,7 +18,12 @@ import {
   rankQuickOpenItems,
   type QuickOpenCandidate,
 } from '../lib/quickOpenSearch'
-import type { ToolStatus } from '../types'
+import type { ToolRuntimeState, ToolStatus } from '../types'
+
+/** A failed launch resolves with an error state. Here nothing else on screen would show it. */
+function throwIfFailed(state: ToolRuntimeState): void {
+  if (state.status === 'error') throw new Error(state.message || state.detail || 'Open the tool for details.')
+}
 
 type Runnable = QuickOpenCandidate & {
   /** Primary: navigate / run action. */
@@ -124,7 +129,7 @@ export function QuickOpen({
         run: () => navigate(`/tools/${tool.id}`),
         runSecondary: async () => {
           if (canToggle) await stopTool(tool.id)
-          else await startTool(tool.id)
+          else throwIfFailed(await startTool(tool.id))
         },
       }
     })
@@ -159,7 +164,7 @@ export function QuickOpen({
         keywords: [tool.name, 'restart', 'reload', 'bounce'],
         boost: 16,
         failure: `Could not restart ${tool.name}.`,
-        run: () => restartTool(tool.id),
+        run: async () => throwIfFailed(await restartTool(tool.id)),
       }))
 
     const collectionItems: Runnable[] = collections.map((c) => ({
@@ -208,7 +213,7 @@ export function QuickOpen({
         run: () => navigate(`/tools/${receipt.toolId}`),
         runSecondary: async () => {
           if (canToggle) await stopTool(receipt.toolId)
-          else await startTool(receipt.toolId)
+          else throwIfFailed(await startTool(receipt.toolId))
         },
       })
     }

@@ -97,7 +97,7 @@ export function DesignProfilePage() {
   const [jsonDirty, setJsonDirty] = useState(false)
   const [jsonError, setJsonError] = useState<string | null>(null)
 
-  const guard = useUnsavedChanges(jsonDirty || saveState === 'error', saveState === 'pending' || assetBusy || deleting)
+  const guard = useUnsavedChanges(jsonDirty || saveState === 'error', assetBusy || deleting, saveState === 'pending')
   const lastSavedRef = useRef('')
   const lastSavedNameRef = useRef('')
   const adoptedIdRef = useRef('')
