@@ -14,11 +14,13 @@ import { Modal } from '../Modal'
  * surface: it cannot be pre-confirmed by the link, and env inputs always
  * start empty (hints are prompts, never values).
  */
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLibrary } from '../../hooks/useLibrary'
+import { useDiscardPrompt } from '../../hooks/useUnsavedChanges'
 import { notify } from '../feedback/Toasts'
 import { friendlyLaunchError } from '../../lib/launchErrorCopy'
+import type { AddSharedRequest } from '../../lib/sharingEvents'
 import type { ConfirmShareResult, ShareFailure, StagedShareView } from '../../types'
 
 type Phase =
@@ -35,6 +37,8 @@ interface AddSharedToolDialogProps {
   initialBundlePath?: string
   /** Fetch the repo on open instead of waiting for a Fetch click (catalogs). */
   autoFetch?: boolean
+  /** Set while open: asks before typed values are lost to a newer request. */
+  mayReplace?: RefObject<((next: AddSharedRequest) => Promise<boolean>) | null>
   onClose: () => void
 }
 
@@ -48,6 +52,7 @@ export function AddSharedToolDialog({
   initialRepo,
   initialBundlePath,
   autoFetch,
+  mayReplace,
   onClose,
 }: AddSharedToolDialogProps) {
   const navigate = useNavigate()
@@ -63,6 +68,16 @@ export function AddSharedToolDialog({
   // Bumped on every open/reset; async results from a superseded open (a
   // second link arriving mid-fetch/mid-approve) are ignored.
   const genRef = useRef(0)
+
+  const hasValues = open && phase.kind === 'consent' && Object.values(env).some((value) => value.trim())
+  const mayDiscard = useDiscardPrompt(hasValues, 'The values you entered for this tool have not been saved.')
+  useEffect(() => {
+    if (!mayReplace) return
+    // The link this sheet already shows changes nothing, so it needs no answer.
+    mayReplace.current = async (next) =>
+      !(hasValues && next.repo && next.repo === initialRepo) && mayDiscard()
+    return () => { mayReplace.current = null }
+  })
 
   // Keyboard: Escape must reach the sheet even when nothing inside is
   // focused (link-driven open, consent with no env inputs).
@@ -144,6 +159,10 @@ export function AddSharedToolDialog({
     onClose()
   }
 
+  async function dismiss() {
+    if (await mayDiscard()) await discardAndClose()
+  }
+
   async function submitSource(e: FormEvent) {
     e.preventDefault()
     const value = repo.trim()
@@ -213,7 +232,7 @@ export function AddSharedToolDialog({
   if (!open) return null
 
   return (
-    <Modal open={open} onDismiss={() => { void discardAndClose() }} busy={busy} aria-labelledby="add-shared-title"
+    <Modal open={open} onDismiss={() => void dismiss()} busy={busy} aria-labelledby="add-shared-title"
       className="name-prompt-backdrop consent-backdrop"
     >
       <div
@@ -224,7 +243,7 @@ export function AddSharedToolDialog({
         onKeyDown={(e) => {
           if (e.key === 'Escape' && !busy) {
             e.preventDefault()
-            void discardAndClose()
+            void dismiss()
           }
         }}
       >
@@ -290,7 +309,7 @@ export function AddSharedToolDialog({
             error={error}
             onEnvChange={(key, value) => setEnv((prev) => ({ ...prev, [key]: value }))}
             onChangeDestination={() => void changeDestination(phase.stage)}
-            onCancel={() => void discardAndClose()}
+            onCancel={() => void dismiss()}
             onApprove={() =>
               void approve(
                 phase.stage,

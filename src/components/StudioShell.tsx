@@ -203,6 +203,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
   // or a shelf://add link; hosted here so it works from every route.
   const [pendingImports, setPendingImports] = useState<{ id: string; name: string; destination: string }[]>([])
   const [addShared, setAddShared] = useState<AddSharedRequest | null>(null)
+  const mayReplaceShared = useRef<((next: AddSharedRequest) => Promise<boolean>) | null>(null)
   // Unfinished imports change only when the add sheet closes or the library
   // file changes (an agent finished one), not on every tool update.
   const addSheetOpen = addShared !== null
@@ -252,9 +253,14 @@ export function StudioShell({ children }: { children: ReactNode }) {
   }, [navigate])
 
   useEffect(() => {
-    const offLocal = onAddSharedRequest((detail) => setAddShared({ ...detail }))
+    // A second shelf://add link replaces the open sheet, along with any values
+    // typed into it.
+    const openShared = async (request: AddSharedRequest) => {
+      if (await (mayReplaceShared.current?.(request) ?? true)) setAddShared(request)
+    }
+    const offLocal = onAddSharedRequest((detail) => void openShared({ ...detail }))
     const offLink = window.shelf?.onAddShared
-      ? window.shelf.onAddShared((info) => setAddShared({ repo: info.repo }))
+      ? window.shelf.onAddShared((info) => void openShared({ repo: info.repo }))
       : () => {}
     return () => {
       offLocal()
@@ -582,6 +588,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
             initialRepo={addShared?.repo}
             initialBundlePath={addShared?.bundlePath}
             autoFetch={addShared?.autoFetch}
+            mayReplace={mayReplaceShared}
             onClose={() => setAddShared(null)}
           />
         </Suspense>

@@ -64,6 +64,12 @@ async function run(win) {
   // Click a control once it is there and enabled; a slow CI runner gets to the
   // next step before the page does.
   const click = selector => until(`(() => { const el=document.querySelector(${JSON.stringify(selector)}); if (!el || el.disabled) return false; el.click(); return true })()`, `click ${selector}`)
+  const press = async (keyCode) => {
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode })
+    win.webContents.sendInputEvent({ type: 'keyUp', keyCode })
+    await pause(60)
+  }
+  const asksToDiscard = (by) => until("document.querySelector('[role=alertdialog][open]')?.textContent.includes('Discard unsaved changes?')", `${by} asks before discarding`)
   const fits = async () => assert.equal(await js('document.documentElement.scrollWidth <= innerWidth'), true)
   await until("!!document.querySelector('.sidebar a[href=\"#/design\"]')")
   await click('.sidebar a[href="#/design"]')
@@ -164,7 +170,44 @@ async function run(win) {
   await click('.team-entry button')
   await until("!!document.querySelector('dialog[open] .consent-code')")
   assert.match(await js("document.querySelector('dialog[open]').textContent"), /npm run preview/)
+  // Nothing typed: closes at once.
   await click('.consent-actions .btn-quiet')
+  await until("!document.querySelector('dialog[open]')")
+  assert.equal(calls.filter(c => c === 'discard').length, 1)
+  // A reopened sheet shows its previous contents for a frame, so wait for the
+  // new download before typing.
+  const staged = calls.filter(c => c === 'stage').length
+  await click('.team-entry button')
+  for (let i = 0; i < 100 && calls.filter(c => c === 'stage').length === staged; i++) await pause(50)
+  await until("!!document.querySelector('.consent-env-list input')")
+  await setValue('.consent-env-list input', 'fixture value')
+  for (let i = 0; i < 7; i++) await press('Escape')
+  await asksToDiscard('Escape')
+  await capture('setup-values-discard')
+  await press('Escape')
+  await until("!document.querySelector('[role=alertdialog][open]')")
+  assert.equal(await js("document.querySelector('dialog[open] .consent-env-list input')?.value"), 'fixture value')
+  assert.equal(await js("window.dispatchEvent(new Event('shelf:before-quit', { cancelable: true }))"), false, 'quitting asks')
+  // The link already on screen is ignored; another one asks before replacing it.
+  win.webContents.send('app:add-shared', { repo: repo + 'audit' })
+  await pause(150)
+  assert.equal(await js("!!document.querySelector('[role=alertdialog][open]')"), false)
+  win.webContents.send('app:add-shared', { repo: repo + 'other' })
+  await asksToDiscard('A second link')
+  await clickText('Keep editing')
+  await until("!document.querySelector('[role=alertdialog][open]')")
+  assert.equal(await js("document.querySelector('.consent-env-list input').value"), 'fixture value')
+  assert.equal(calls.filter(c => c === 'discard').length, 1, 'the download is kept while the sheet is open')
+  win.webContents.send('app:add-shared', { repo: repo + 'other' })
+  await asksToDiscard('A second link')
+  await click('[role=alertdialog][open] .btn-danger')
+  await until(`document.querySelector('.consent-sheet form input')?.value === '${repo}other'`, 'the new link opens')
+  await clickText('Fetch')
+  await until("document.querySelector('.consent-env-list input')?.value === ''", 'old values are not carried over')
+  await setValue('.consent-env-list input', 'fixture value')
+  await click('.consent-actions .btn-quiet')
+  await asksToDiscard('Cancel')
+  await click('[role=alertdialog][open] .btn-danger')
   await until("!document.querySelector('dialog[open]')")
   assert.ok(calls.includes('discard') && !calls.includes('confirm'))
   await clickText('Clear filters')
@@ -186,7 +229,7 @@ async function run(win) {
   await until("document.querySelector('.catalog-preview')?.textContent.includes('Design team')")
   await clickText('Back to selection')
   await click('.catalog-starter .name-prompt-actions button')
-  await require('./check-collections-gaps.cjs')({ root, win, js, until, click, clickText, capture, setValue, fits })
+  await require('./check-collections-gaps.cjs')({ root, win, js, until, click, clickText, capture, setValue, fits, press, asksToDiscard })
 
   // A profile with only a few colors stays readable in the dark preview: the
   // card text and the card it sits on are not both dark.
@@ -234,9 +277,9 @@ app.whenReady().then(() => {
     'catalog:add': () => ({ ok: false, message: 'Missing catalog' }),
     'catalog:refresh': () => ({ ok: false, message: 'Refresh failed' }),
     'catalog:prepareStarter': (_event, name) => ({ content: JSON.stringify({ name, tools: [] }), warnings: [] }),
-    'share:stage': (_event, source) => ({ ok: true, stage: {
+    'share:stage': (_event, source) => (calls.push('stage'), { ok: true, stage: {
       stageId: 'fixture', source, destination: root, setupSteps: [], warnings: [],
-      manifest: { name: 'Image Auditor', env: {}, capabilities: [], agentAccess: [], launchCommand: 'npm run preview' },
+      manifest: { name: 'Image Auditor', env: { REPORT_NAME: 'Shown on each report' }, capabilities: [], agentAccess: [], launchCommand: 'npm run preview' },
     } }),
     'share:discard': () => { calls.push('discard') },
     'share:confirm': () => { calls.push('confirm'); throw Error('Unexpected approval') },

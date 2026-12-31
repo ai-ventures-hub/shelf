@@ -34,6 +34,23 @@ export function Modal({
         event.preventDefault()
         if (!busy) onDismiss()
       }}
+      onKeyDown={(event) => {
+        // Chromium lets a page refuse Escape only once per click or key press,
+        // then closes the dialog itself. Taking the key keeps the owner in charge.
+        if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return
+        const { target } = event
+        // Escape first clears a search field that has text.
+        if (target instanceof HTMLInputElement && target.type === 'search' && target.value) return
+        event.preventDefault()
+        if (!busy) onDismiss()
+      }}
+      onClose={(event) => {
+        // The same forced close, when nothing in the dialog had focus.
+        const dialog = ref.current
+        if (event.target !== dialog || !open || dialog.open) return
+        dialog.showModal()
+        if (!busy) onDismiss()
+      }}
       onPointerDown={(event) => {
         pressedBackdrop.current = event.target === event.currentTarget
       }}

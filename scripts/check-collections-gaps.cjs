@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { LibraryStore } = require('../dist-electron/shared/library-store')
 const { CapabilityGapStore } = require('../dist-electron/shared/capability-gap-store')
 
-module.exports = async function checkCollectionsAndGaps({ root, win, js, until, click, clickText, capture, setValue, fits }) {
+module.exports = async function checkCollectionsAndGaps({ root, win, js, until, click, clickText, capture, setValue, fits, press, asksToDiscard }) {
   const library = new LibraryStore(root)
   const gaps = new CapabilityGapStore(root)
   const record = (task, capabilities, reason, extra) => gaps.record({ task, capabilities, reason, ...extra }).gap
@@ -34,7 +34,41 @@ module.exports = async function checkCollectionsAndGaps({ root, win, js, until, 
   await until("document.querySelectorAll('.collection-options label').length===0")
   await setValue('.collection-picker input', 'converter')
   await click('.collection-options input')
+  // Changed: Escape, Cancel, quitting and going to another page all ask first.
+  // Each second Escape answers "keep editing". Nothing runs in the page between
+  // presses: js() counts as a click, and without one Chromium closes the dialog
+  // itself.
+  for (let i = 0; i < 7; i++) await press('Escape')
+  await asksToDiscard('Escape')
+  await capture('collection-discard')
+  await press('Escape')
+  await until("!document.querySelector('[role=alertdialog][open]')", 'Escape on the question keeps editing')
+  assert.equal(await js("document.querySelector('dialog[open] .collection-options input')?.checked"), true, 'the edit is still there')
+  // The same with nothing in the editor focused.
+  await js('document.activeElement.blur()')
+  for (let i = 0; i < 3; i++) await press('Escape')
+  await asksToDiscard('Escape without focus')
+  await clickText('Keep editing')
+  await until("!document.querySelector('[role=alertdialog][open]') && !!document.querySelector('.collection-editor')")
+  assert.equal(await js("window.dispatchEvent(new Event('shelf:before-quit', { cancelable: true }))"), false, 'quitting asks')
+  win.webContents.send('app:navigate', '/gaps')
+  await until("document.querySelector('#unsaved-title')?.closest('dialog').open === true", 'another page asks')
+  await clickText('Stay here')
+  await until("!document.querySelector('#unsaved-title')?.closest('dialog').open")
+  assert.equal(await js('location.hash'), '#/collections/media')
   await click('.collection-editor .name-prompt-actions .btn-quiet')
+  await asksToDiscard('Cancel')
+  await click('[role=alertdialog][open] .btn-danger')
+  await until("!document.querySelector('.collection-editor')")
+  // Unchanged, or changed back: closes at once.
+  await clickText('Edit collection')
+  await until("!!document.querySelector('.collection-editor')")
+  for (let i = 0; i < 2; i++) await js("[...document.querySelectorAll('.collection-options label')].find(el => el.textContent.includes('Doc Converter')).querySelector('input').click()")
+  await setValue('.collection-info input', 'Renamed')
+  await setValue('.collection-info input', 'Media Studio')
+  assert.equal(await js("window.dispatchEvent(new Event('shelf:before-quit', { cancelable: true }))"), true)
+  await click('.collection-editor .name-prompt-actions .btn-quiet')
+  await until("!document.querySelector('.collection-editor')", 'an unchanged editor closes without asking')
   assert.equal(library.getCollection('media').origin, 'agent')
   assert.equal(library.getCollection('media').toolIds.length, 3)
   await clickText('Edit collection')
