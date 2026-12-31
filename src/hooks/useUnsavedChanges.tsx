@@ -1,6 +1,42 @@
 import { useEffect, useRef } from 'react'
 import { useBlocker } from 'react-router-dom'
+import { useConfirm } from '../components/feedback/ConfirmDialog'
 import { Modal } from '../components/Modal'
+
+/** Reloading, closing the window or quitting asks first while `blocks()` is true. */
+function useQuitGuard(blocks: () => boolean) {
+  const latest = useRef(blocks)
+  useEffect(() => { latest.current = blocks })
+  useEffect(() => {
+    const beforeUnload = (event: Event) => {
+      if (!latest.current()) return
+      event.preventDefault()
+      if (event.type === 'beforeunload') (event as BeforeUnloadEvent).returnValue = ''
+    }
+    window.addEventListener('beforeunload', beforeUnload)
+    window.addEventListener('shelf:before-quit', beforeUnload)
+    return () => {
+      window.removeEventListener('beforeunload', beforeUnload)
+      window.removeEventListener('shelf:before-quit', beforeUnload)
+    }
+  }, [])
+}
+
+/**
+ * For a dialog that holds unsaved input. Cancel, Escape and the backdrop go
+ * through the returned function, which resolves true when it is fine to close.
+ */
+export function useDiscardPrompt(dirty: boolean, message: string) {
+  const confirm = useConfirm()
+  useQuitGuard(() => dirty)
+  return async () => !dirty || confirm({
+    title: 'Discard unsaved changes?',
+    message,
+    confirmLabel: 'Discard changes',
+    cancelLabel: 'Keep editing',
+    danger: true,
+  })
+}
 
 /**
  * `autosaving`: a save is on its way and needs no answer from the user. A
@@ -26,20 +62,7 @@ export function useUnsavedChanges(dirty: boolean, busy = false, autosaving = fal
     if (waitingForSave.current) blocker.proceed()
     else blocker.reset()
   }, [dirty, busy, autosaving, blocker])
-  useEffect(() => {
-    const beforeUnload = (event: Event) => {
-      if (!saved.current && (dirty || busy || autosaving)) {
-        event.preventDefault()
-        if (event.type === 'beforeunload') (event as BeforeUnloadEvent).returnValue = ''
-      }
-    }
-    window.addEventListener('beforeunload', beforeUnload)
-    window.addEventListener('shelf:before-quit', beforeUnload)
-    return () => {
-      window.removeEventListener('beforeunload', beforeUnload)
-      window.removeEventListener('shelf:before-quit', beforeUnload)
-    }
-  }, [dirty, busy, autosaving])
+  useQuitGuard(() => !saved.current && (dirty || busy || autosaving))
   return {
     allowNavigation: () => {
       saved.current = true
