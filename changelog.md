@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.8.1 - 2026-12-31
 
 - **Run output.** Scroll up in a busy tool's output and it stays still while you read. A button shows how many new lines are waiting and takes you to them. "Show earlier output" keeps your place.
 - **Unsaved changes.** Shelf asks before it discards edits to a collection, or values you typed while adding a shared tool. That covers Cancel, Escape, a click outside, quitting, and a second share link.
+- **Security.** Updated two bundled libraries, `ws` and `js-yaml`, to versions that fix published security advisories.
 
 ## 2.8.0 - 2026-12-30
 
